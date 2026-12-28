@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout,
 from .. import catalog
 
 from ..bridge.pairing import shown as shown_code
-from ..config import Settings
+from ..config import NAMES_LETTERS, Settings, tidy_names
 from ..languages import FIRST, NAMES, TARGETS
 from ..modes.windows import Window
 from ..overlay.window import SubtitleWindow
@@ -109,6 +109,10 @@ class ControlWindow(QWidget):
         self.target.currentIndexChanged.connect(self._target_changed)
         self.both = QCheckBox("Show the original too", checked=settings.show_original)
         self.both.toggled.connect(self._both_changed)
+        self.names = QLineEdit(settings.names, maxLength=NAMES_LETTERS, placeholderText="Such as Dana Levi, Haifa")
+        self.names.setToolTip("Names and special terms you expect to hear, with commas between them. EchoSub then recognizes and spells them better.\n"
+                              "Write them as they should appear. A few that matter work best.")
+        self.names.editingFinished.connect(self._names_changed)
         self.device = filled(DEVICES, settings.device)
         self.device.currentIndexChanged.connect(self._device_changed)
         self.model = filled(GENERAL, settings.model)
@@ -151,7 +155,7 @@ class ControlWindow(QWidget):
         self.transcript_button.clicked.connect(self._show_transcript)
         self.update_row = UpdateRow(updates, self.close, lambda: bool(self.transcript.recordings))
         rows = (("&Mode", self.mode), ("&App", self.app), ("&Window", self.window_box), ("&Delay", self.delay), ("&Picture", self.shift), ("&Code", self.code),
-                ("&Language", self.language), ("&Translate to", self.target), ("", self.both), ("&Run on", self.device), ("Speech m&odel", self.model),
+                ("&Language", self.language), ("&Translate to", self.target), ("", self.both), ("&Names", self.names), ("&Run on", self.device), ("Speech m&odel", self.model),
                 ("&Hebrew model", self.hebrew))
         self._only_in = {self.app: ("delayed",), self.window_box: ("mirror",), self.delay: ("delayed", "mirror"), self.shift: ("mirror",),
                          self.code: ("browser",)}
@@ -246,6 +250,13 @@ class ControlWindow(QWidget):
         self._settings.translate_to = self.target.currentData()
         self._show_mode()
         self._changed()
+
+    def _names_changed(self) -> None:
+        names = tidy_names(self.names.text())
+        self.names.setText(names)
+        if names != self._settings.names:
+            self._settings.names = names
+            self._changed()
 
     def _both_changed(self, both: bool) -> None:
         self._settings.show_original = both

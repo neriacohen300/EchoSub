@@ -108,6 +108,7 @@ def main() -> int:
         language = None if s.language == "auto" else s.language
         device = catalog.device(s)  # the session before has ended
         engine.use(device, catalog.speech_models(s, FOLDER), language)
+        engine.names = s.names
         translator.use(device, catalog.translation_quality(s))
         translate = Translation(translator, s.translate_to, s.show_original) if s.translate_to else None
         if not translate:

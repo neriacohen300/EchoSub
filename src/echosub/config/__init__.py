@@ -17,6 +17,7 @@ class Settings:
     language: str = "auto"  # what is spoken: auto or a code of languages.NAMES
     translate_to: str = ""  # empty: subtitles show what was said
     show_original: bool = False  # above the translation
+    names: str = ""  # and terms that may be said, with ", " between them
     device: str = "auto"  # what transcribes: cuda, the graphics card; cpu, the processor; auto: the card if there is one
     model: str = "auto"  # speech model for every language but Hebrew, a name of catalog.GENERAL; auto: what suits the device
     hebrew_model: str = "auto"  # a name of catalog.HEBREW
@@ -44,11 +45,24 @@ HEBREW = ("ivrit-large", "ivrit-turbo")
 LIMITS = {"delay": (3.0, 60.0), "picture_later": (-0.5, 0.5), "font_size": (12, 90), "box_opacity": (0, 100), "opacity": (20, 100), "width": (30, 100), "x": (0.0, 1.0), "y": (0.05, 1.0)}
 CHOICES = {"device": ("auto", "cuda", "cpu"), "model": ("auto", *GENERAL), "hebrew_model": ("auto", *HEBREW), "edge": ("none", "outline", "shadow"),
           "translate_to": ("", *TARGETS), "mode": ("live", "browser", "delayed", "mirror"), "language": ("auto", *NAMES)}
+NAMES_LETTERS = 150  # the engine has room for about this many in Hebrew, and for more in English
 COLORS = ("text_color", "box_color")
 
 
 def config_file() -> Path:
     return Path(os.environ.get("ECHOSUB_CONFIG") or Path(os.environ["APPDATA"]) / "EchoSub" / "config.json")
+
+
+def tidy_names(text: str) -> str:
+    """One way to write a list, however it was typed, and only as long as there is room for."""
+    names = dict.fromkeys(filter(None, (" ".join(n.split()) for n in re.split(r"[,;،\n]", text))))
+    out = ""
+    for name in names:
+        longer = f"{out}, {name}" if out else name
+        if len(longer) > NAMES_LETTERS:
+            break
+        out = longer
+    return out
 
 
 def load(path: Path) -> Settings:
@@ -73,6 +87,7 @@ def load(path: Path) -> Settings:
         low, high = LIMITS.get(f.name, (value, value))
         if low <= value <= high:
             setattr(settings, f.name, value)
+    settings.names = tidy_names(settings.names)
     return settings
 
 

@@ -41,6 +41,8 @@ ADDED_WORDS = 4
 ADDED_LOG_PROBABILITY = -0.5
 ADDED_LAST_WORD = 0.12  # s
 
+NAMES_TOKENS = 120  # Whisper has 448 for names, context and answer together. With 198 for Hebrew names it left out a third of 25 s of speech
+
 
 library_folder: Path | None = None  # where EchoSub puts NVIDIA's library if it was not installed with the others
 
@@ -57,6 +59,25 @@ def _add_nvidia_folders() -> None:
         if str(folder) not in os.environ["PATH"]:
             os.add_dll_directory(str(folder))
             os.environ["PATH"] = str(folder) + os.pathsep + os.environ["PATH"]
+
+
+def fitting(names: str, model) -> str:
+    """As many of the names, from the first, as there is room for."""
+    kept = names.split(", ") if names else []
+    while kept and len(model.hf_tokenizer.encode(", ".join(kept), add_special_tokens=False).ids) > NAMES_TOKENS:
+        kept.pop()
+    return ", ".join(kept)
+
+
+def until_sliver(segments):
+    """If 10 ms of sound are left after the last words, faster-whisper 1.2.1 finds "Thank you." in them and then fails to give it a time. Everything
+    before is good, so this ends there instead of losing it."""
+    try:
+        yield from segments
+    except IndexError as e:
+        if "boolean index" not in str(e):
+            raise
+        log.warning("ignored a sliver of sound at the end")
 
 
 def added_at_end(segment) -> bool:
@@ -110,6 +131,7 @@ class WhisperEngine:
         self._language: str | None = None
         self.reduced = False  # a model runs with less precision because memory was short
         self.wanted: str | None = None  # language whose model was missing
+        self.names = ""  # that may be said, given by the user, with commas between them
 
     @property
     def latency(self) -> float:
@@ -189,8 +211,9 @@ class WhisperEngine:
             segments, _ = model.transcribe(
                 audio, language=language, beam_size=self._beam, word_timestamps=True, temperature=0.0,
                 condition_on_previous_text=False, initial_prompt=prompt(context, language),
+                hotwords=fitting(self.names, model) or None,
             )
-            segments = list(segments)
+            segments = list(until_sliver(segments))
         except RuntimeError as e:
             raise self._failed("Transcription", e) from e
         if segments and segments[-1].words and added_at_end(segments[-1]):

@@ -52,6 +52,12 @@ Hebrew speech always uses a large ivrit.ai model, so on a processor it trails by
 The test was 15 minutes per language of read-aloud books, a third of it over music, on an RTX 5060. The Hebrew books are about a century old, and at least a third of the
 Hebrew "mistakes" are only another spelling of the same word. The full-size models take about three times as long per pass, and need an NVIDIA card.
 
+### Names and special terms
+
+Names are what goes wrong most often. Write the ones you expect under **Names**, with commas between them, spelled as they should appear: `Dana Levi, Haifa`.
+There is room for 150 letters. In two recorded company calls (4 minutes each) with the right names given, wrong words fell from 5.9% to 4.3% and from 11.2% to 9.1%.
+Remove names that no longer fit; in two tests with names nobody said, none of them showed up in the subtitles.
+
 ## Modes
 
 | Mode | For | Subtitles |
