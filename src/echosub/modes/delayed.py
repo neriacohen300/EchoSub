@@ -1,0 +1,136 @@
+"""One app's sound, held back so that subtitles are ready when it is heard. The app's picture is NOT delayed.
+
+The app is turned down to 0.1%, captured, amplified again and played late.
+"""
+
+import logging
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+from ..audio import loopback
+from ..audio.amplify import Amplifier
+from ..audio.app_volume import MixerEntry, QuietedApp
+from ..audio.loopback import LoopbackSource
+from ..audio.playback import DelayedPlayer
+from ..audio.timeline import Timeline
+from ..subtitles.cues import LATENCY, TimedCaptions
+from ..subtitles.model import Cue
+from ..transcribe.engine import Engine
+from ..transcribe.worker import State, TranscriptionWorker
+from .live import heard
+
+log = logging.getLogger(__name__)
+
+KEEP_EVERY = 0.5  # s between looks at the app's volume
+NEEDED_AHEAD = 1.5  # s before a word is heard, its best text so far is used. More if passes are slow
+
+
+class SessionEnded(Exception):
+    """The session cannot go on. The message is for the user."""
+
+
+class DelayedSession:
+    """One run from Start to Stop. `is_app` picks the app's entries in the Volume Mixer; `name` is for messages."""
+
+    def __init__(self, engine: Engine, language: str | None, name: str, is_app: Callable[[MixerEntry], bool], delay: float, marker: Path,
+                 output: str | None = None, translate=None):
+        self._name, self._delay = name, delay
+        self.timeline = Timeline(delay + 30)
+        self.app = QuietedApp(marker, is_app)
+        self.source = LoopbackSource(pid=lambda: self.app.pid)
+        self.player = DelayedPlayer(self.timeline, delay, output)
+        self.captions = TimedCaptions(self.player, delay, getattr(engine, "latency", LATENCY), translate)
+        self._translate = translate
+        self.worker = TranscriptionWorker(self.timeline, engine, self.captions.add, language, self._due)
+        self._error: str | None = None
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="delayed-session", daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        """Waits until the app has its volume back and the model has finished, so call it from a thread that may wait."""
+        self._stop.set()
+        self._thread.join()
+
+    def lines(self) -> list[Cue]:
+        if self.failed:
+            return []
+        if self.player.now() is None:  # nothing is heard for some seconds; say why
+            begin = self.timeline.clock_at(self.timeline.start)
+            left = None if begin is None else begin + self._delay - time.perf_counter()
+            return [Cue(-1, 0, 0, f"EchoSub: starting in {max(1, round(left))} s", "en")] if left is not None else []
+        return self.captions.lines()
+
+    def _before(self) -> None:
+        """Runs before the app's volume is changed. For modes that delay more than the sound."""
+
+    def _tick(self) -> None:
+        """Runs twice a second."""
+
+    def _after(self) -> None:
+        """Runs once the delayed sound has stopped."""
+
+    @property
+    def failed(self) -> bool:
+        return self._error is not None or self.worker.state is State.FAILED
+
+    def status(self) -> str:
+        if self.failed:
+            return self._error or self.worker.last_error or "Stopped because of an error"
+        if self.worker.state is not State.RUNNING:
+            return "Loading the speech models…"
+        if self.source.state is loopback.State.RECONNECTING:
+            return f"Waiting for {self._name}…"
+        if self.player.last_error:
+            return self.player.last_error
+        if self.player.now() is None:
+            return f"Holding back {self._delay:g} seconds of sound…"
+        language = heard(self.worker.language, self._translate)
+        return f"{self._name}, {self._delay:g} s late" + (f": {language}" if language else "")
+
+    def _due(self) -> float | None:
+        now = self.player.now()
+        # A pass that begins now brings its words after one pass, and the next one after two.
+        return None if now is None else now + max(NEEDED_AHEAD, 2 * self.worker.last_step)
+
+    def _run(self) -> None:
+        started = []
+        try:
+            self._before()
+            self.app.start()
+            for part in (lambda: self.source.start(Amplifier(self.app.original, self.timeline.add)), self.worker.start, self.player.start):
+                part()
+                started.append(part)
+            while not self._stop.wait(KEEP_EVERY):
+                if self.worker.state is State.FAILED:
+                    break  # without subtitles there is no reason to keep the app quiet
+                try:
+                    self.app.keep()
+                except OSError as e:  # Windows can refuse while an output is being removed
+                    log.warning("looking after the app's volume failed: %s", e)
+                self._tick()
+        except SessionEnded as e:
+            self._error = str(e)
+        except LookupError:
+            self._error = f"{self._name} has not played anything yet. Play something in it, then press Start."
+        except ValueError:
+            self._error = f"{self._name} is turned down in the Windows Volume Mixer. Turn it up there, then press Start."
+        except OSError as e:
+            log.error("delayed sound could not start: %s", e)
+            self._error = "Windows did not allow EchoSub to change this app's volume."
+        except Exception:
+            log.exception("delayed sound stopped unexpectedly")
+            self._error = "Delayed sound stopped because of an internal error. Details are in the log."
+        finally:
+            if len(started) > 2:
+                self.player.stop()  # silence first, then the app gets its level back
+            self._after()
+            if not self.app.stop():
+                log.warning("not every volume could be restored yet")
+            if started:
+                self.source.stop()
+            self.worker.stop()

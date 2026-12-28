@@ -1,0 +1,79 @@
+// Runs inside the page. Copies the sound the player hands to the browser and reports where playback is.
+// Must never disturb the player: every addition is wrapped, and the original function always runs.
+(() => {
+  const sources = new WeakMap(); // MediaSource -> number
+  const byUrl = new Map(); // blob URL -> number of its MediaSource
+  const tracks = new WeakMap(); // audio SourceBuffer -> { source, buffer, part, mime, offset, fresh }
+  const heard = new Set(); // numbers of the sources that have sound
+  let sourceNo = 0, bufferNo = 0;
+
+  const quietly = (f) => { try { return f(); } catch { return undefined; } };
+  const send = (message, give) => window.postMessage({ echosub: message }, location.origin, give);
+  const numberOf = (ms) => { if (!sources.has(ms)) sources.set(ms, ++sourceNo); return sources.get(ms); };
+  const isInit = (b) => (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) || // WebM
+    (b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70); // MP4 "ftyp"
+
+  const wrap = (owner, name, before) => {
+    const original = owner[name];
+    owner[name] = function (...args) {
+      const after = quietly(() => before.call(this, ...args));
+      const result = original.apply(this, args);
+      if (after) quietly(() => after(result));
+      return result;
+    };
+  };
+
+  wrap(MediaSource.prototype, "addSourceBuffer", function (mime) {
+    return (buffer) => {
+      if (/^audio\//i.test(mime))
+        tracks.set(buffer, { source: numberOf(this), buffer: ++bufferNo, part: 0, mime: String(mime), offset: 0, fresh: true });
+    };
+  });
+  wrap(URL, "createObjectURL", function (object) {
+    return (url) => { if (object instanceof MediaSource) byUrl.set(url, numberOf(object)); };
+  });
+  wrap(SourceBuffer.prototype, "abort", function () {
+    const t = tracks.get(this);
+    if (t) t.fresh = true;
+  });
+  wrap(SourceBuffer.prototype, "changeType", function (mime) {
+    const t = tracks.get(this);
+    if (t) { t.mime = String(mime); t.fresh = true; }
+  });
+  wrap(SourceBuffer.prototype, "appendBuffer", function (data) {
+    const t = tracks.get(this);
+    if (!t) return;
+    const view = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
+    const copy = view.slice();
+    const init = isInit(copy);
+    if (init || t.fresh || this.timestampOffset !== t.offset) t.part++; // the bytes do not continue the ones before
+    t.fresh = false;
+    t.offset = this.timestampOffset;
+    heard.add(t.source);
+    send({ kind: "audio", source: t.source, buffer: t.buffer, part: t.part, init, mime: t.mime, offset: t.offset, data: copy.buffer }, [copy.buffer]);
+  });
+
+  function report() {
+    let best = null, score = -1;
+    for (const v of document.querySelectorAll("video")) {
+      if (!heard.has(byUrl.get(v.src))) continue;
+      const s = (v.paused ? 0 : 1e9) + v.clientWidth * v.clientHeight;
+      if (s > score) { best = v; score = s; }
+    }
+    if (!best) return;
+    watch(best);
+    send({
+      kind: "state", source: byUrl.get(best.src), time: best.currentTime, rate: best.playbackRate, at: Date.now() / 1000,
+      playing: !best.paused && !best.seeking && !best.ended && best.readyState >= 3,
+      duration: Number.isFinite(best.duration) ? best.duration : null,
+    });
+  }
+  const watched = new WeakSet();
+  function watch(video) {
+    if (watched.has(video)) return;
+    watched.add(video);
+    for (const event of ["play", "playing", "pause", "waiting", "seeking", "seeked", "ratechange", "ended"])
+      video.addEventListener(event, () => quietly(report));
+  }
+  setInterval(() => quietly(report), 250);
+})();

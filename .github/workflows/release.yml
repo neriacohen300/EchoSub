@@ -1,0 +1,31 @@
+# On a version tag: builds the delayed window helper and attaches a ready folder to a draft release.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo build --release --locked
+        working-directory: mirror
+      - name: Pack
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          git archive --format=zip --prefix=EchoSub/ -o code.zip HEAD
+          Expand-Archive code.zip pack
+          Remove-Item -Recurse -Force pack/EchoSub/.github, pack/EchoSub/.gitignore, pack/EchoSub/.gitattributes
+          New-Item -ItemType Directory -Force pack/EchoSub/mirror/target/release
+          Copy-Item mirror/target/release/echosub_mirror.exe pack/EchoSub/mirror/target/release/
+          Compress-Archive -Path pack/EchoSub -DestinationPath EchoSub.zip
+      - uses: actions/upload-artifact@v7
+        with: { name: EchoSub, path: EchoSub.zip }
+      - if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: gh release create "${{ github.ref_name }}" EchoSub.zip --draft --prerelease --title "EchoSub ${{ github.ref_name }}"
+        env: { GH_TOKEN: "${{ github.token }}" }

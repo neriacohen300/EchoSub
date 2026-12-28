@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Models, recordings and exports: large or private
+models/
+recordings/
+exports/
+*.wav
+*.log
+
+# Local tools
+.env
+.claude/settings.local.json
+.vscode/
+.idea/
+node_modules/
+
+# uv download cache
+.uv-cache/
+
+# Rust
+.cargo-home/
+target/

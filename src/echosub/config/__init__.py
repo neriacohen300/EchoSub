@@ -1,0 +1,86 @@
+"""Settings kept between runs. Must not import Qt."""
+
+import json
+import logging
+import os
+import re
+from dataclasses import asdict, dataclass, fields
+from pathlib import Path
+
+from ..languages import NAMES, TARGETS
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class Settings:
+    language: str = "auto"  # what is spoken: auto or a code of languages.NAMES
+    translate_to: str = ""  # empty: subtitles show what was said
+    show_original: bool = False  # above the translation
+    device: str = "auto"  # what transcribes: cuda, the graphics card; cpu, the processor; auto: the card if there is one
+    model: str = "auto"  # speech model for every language but Hebrew, a name of catalog.GENERAL; auto: what suits the device
+    hebrew_model: str = "auto"  # a name of catalog.HEBREW
+    mode: str = "live"  # live; browser: YouTube look-ahead; delayed: one app's sound held back; mirror: a window's picture and sound held back
+    app: str = ""  # program file name of the app, or of the window's app, to delay
+    delay: float = 10.0  # s
+    picture_later: float = 0.0  # s; the user's own correction of a delayed window's picture against its sound
+    pairing_code: str = ""  # typed once into the browser extension; made at the first start
+    font: str = "Segoe UI"
+    font_size: int = 30  # points
+    bold: bool = True
+    text_color: str = "#ffffff"
+    edge: str = "outline"  # around the letters: none, outline or shadow
+    box_color: str = "#000000"
+    box_opacity: int = 60  # %
+    opacity: int = 100  # % of everything
+    width: int = 80  # % of the screen
+    screen: str = ""  # name of the screen the subtitles are on; empty: the main one
+    x: float = 0.5  # centre of the subtitles, as a fraction of the screen width
+    y: float = 0.93  # bottom of the subtitles, as a fraction of the screen height
+
+
+GENERAL = ("whisper-large", "stock-turbo", "whisper-small", "whisper-base")  # from the most accurate to the quickest
+HEBREW = ("ivrit-large", "ivrit-turbo")
+LIMITS = {"delay": (3.0, 60.0), "picture_later": (-0.5, 0.5), "font_size": (12, 90), "box_opacity": (0, 100), "opacity": (20, 100), "width": (30, 100), "x": (0.0, 1.0), "y": (0.05, 1.0)}
+CHOICES = {"device": ("auto", "cuda", "cpu"), "model": ("auto", *GENERAL), "hebrew_model": ("auto", *HEBREW), "edge": ("none", "outline", "shadow"),
+          "translate_to": ("", *TARGETS), "mode": ("live", "browser", "delayed", "mirror"), "language": ("auto", *NAMES)}
+COLORS = ("text_color", "box_color")
+
+
+def config_file() -> Path:
+    return Path(os.environ.get("ECHOSUB_CONFIG") or Path(os.environ["APPDATA"]) / "EchoSub" / "config.json")
+
+
+def load(path: Path) -> Settings:
+    """Anything missing, damaged or out of range falls back to its default."""
+    settings = Settings()
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return settings
+    except (OSError, ValueError) as e:
+        log.warning("settings could not be read, using defaults: %s", e)
+        return settings
+    for f in fields(Settings):
+        value = saved.get(f.name) if isinstance(saved, dict) else None
+        kind = type(getattr(settings, f.name))
+        if kind is float and type(value) is int:
+            value = float(value)
+        if type(value) is not kind or value not in CHOICES.get(f.name, (value,)):
+            continue
+        if f.name in COLORS and not re.fullmatch("#[0-9a-fA-F]{6}", value):
+            continue
+        low, high = LIMITS.get(f.name, (value, value))
+        if low <= value <= high:
+            setattr(settings, f.name, value)
+    return settings
+
+
+def save(settings: Settings, path: Path) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(asdict(settings), indent=2), encoding="utf-8")
+        temporary.replace(path)
+    except OSError as e:
+        log.warning("settings could not be saved: %s", e)

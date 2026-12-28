@@ -1,0 +1,110 @@
+# EchoSub
+
+Subtitles and translation for whatever plays on your Windows PC. Everything runs on your own computer: no account, no cloud, no cost.
+
+- **About 100 spoken languages**, found automatically or chosen. Hebrew uses the dedicated model of [ivrit.ai](https://www.ivrit.ai/).
+- **Real-time translation** into about 85 languages, with or without the original text.
+- **Subtitles on time**, not trailing behind, for YouTube, podcasts and most other windows (see the modes below).
+- **Your design:** font, size, colors, outline or shadow, box, opacity, position. Hebrew, Arabic and other right-to-left text is shown correctly.
+
+> **Status: alpha.** It works on the PC it was developed on (Windows 11, i5-14400F, RTX 5060). Other PCs have not been tried yet, so please report
+> what happens on yours.
+
+## Install
+
+You need Windows 11 and about 3 to 12 GB of free space, depending on the models you choose. Windows 10 may work but was never tried. macOS and Linux are not supported.
+
+1. Download `EchoSub.zip` from [Releases](https://github.com/neriacohen300/EchoSub/releases) and unpack it to a folder of your own, not `Program Files`.
+2. Double-click `EchoSub.cmd`. The first time, it sets itself up: Python and the libraries go into the project's own folder. If the free program
+   [uv](https://docs.astral.sh/uv/) is missing, it asks before installing it.
+3. Press **Start**. EchoSub asks before it downloads a speech or translation model, and only gets those your settings need.
+
+By hand: `uv sync --python 3.11 --extra nvidia` (leave out `--extra nvidia` without an NVIDIA card).
+
+### Which PC
+
+| PC | What EchoSub uses | Live subtitles trail by |
+|---|---|---|
+| NVIDIA card with 4 GB or more | Large models on the card | about 2 seconds |
+| Any other, also with AMD or Intel graphics | Medium models on the processor | about 5 to 8 seconds on an i5-14400F |
+| Slow processor | Choose **Whisper base** under **Speech model** | not measured |
+
+Hebrew speech always uses a large ivrit.ai model, so on a processor it trails by 10 to 15 seconds.
+
+### Which speech model
+
+**Automatic** suits most PCs. You can also choose, with one list for Hebrew and one for all other languages:
+
+| Model | Download | Words wrong in our test |
+|---|---|---|
+| ivrit.ai large-v3 turbo (Hebrew) | 1.6 GB | 13.2% |
+| ivrit.ai large-v3, full size (Hebrew) | 3.1 GB | 13.0% |
+| Whisper large-v3 turbo | 1.6 GB | 2.7% (English) |
+| Whisper large-v3, full size | 3.1 GB | 2.2% (English) |
+| Whisper small / base | 0.5 / 0.15 GB | not compared; more mistakes |
+
+The test was 15 minutes per language of read-aloud books, a third of it over music, on an RTX 5060. The Hebrew books are about a century old, and at least a third of the
+Hebrew "mistakes" are only another spelling of the same word. The full-size models take about three times as long per pass, and need an NVIDIA card.
+
+## Modes
+
+| Mode | For | Subtitles |
+|---|---|---|
+| **Live, nothing delayed** | Everything, also games and calls | Trail the speech |
+| **YouTube, subtitles on time** | YouTube in Brave or Chrome | On time, nothing is delayed |
+| **Delay one app's sound** | Podcasts, radio | On time; you hear the app some seconds late |
+| **Delay a window, picture and sound** | Other video | On time; you see and hear the window some seconds late |
+
+Windows cannot delay another program's video, so EchoSub says plainly when subtitles are not synchronized.
+
+### YouTube with subtitles on time
+
+1. In Brave or Chrome, open `brave://extensions` or `chrome://extensions` and turn on **Developer mode**.
+2. Choose **Load unpacked** and pick the `extension` folder of this project.
+3. In EchoSub, choose the mode **YouTube, subtitles on time** and press **Start**.
+4. Click the EchoSub icon in the browser (it may be behind the puzzle-piece button), type the **Code** shown in EchoSub and press **Save**.
+   This is needed only once.
+5. Reload YouTube pages that were already open.
+
+The extension works only on youtube.com. It copies the sound the page has loaded to EchoSub on this PC, and to nowhere else.
+
+### Delay a window
+
+Choose the mode, pick the window and press **Start**. What you click shows after the delay. Protected video, such as Netflix, stays black.
+This mode needs a small helper program. It is included in the folders under **Releases**; otherwise build it once with
+[Rust](https://rustup.rs/): in the `mirror` folder, run `cargo build --release`.
+
+## Translation
+
+Choose a language under **Translate to**. Hebrew to English and English to Hebrew have models of their own and are clearly better than the rest,
+which one general model does. Translations are made sentence by sentence, can be wrong, and are not suited to anything important.
+
+## Privacy
+
+Sound is kept in memory only and never leaves your PC. Nothing you hear is written to a file or a log. The internet is used only for the downloads you
+agree to.
+
+## Credits
+
+The models are not part of this project; EchoSub downloads them from their makers.
+
+| Model | Used for | Licence |
+|---|---|---|
+| [ivrit-ai/whisper-large-v3-turbo-ct2](https://huggingface.co/ivrit-ai/whisper-large-v3-turbo-ct2) | Hebrew speech | Apache 2.0 |
+| [ivrit-ai/whisper-large-v3-ct2](https://huggingface.co/ivrit-ai/whisper-large-v3-ct2) | Hebrew speech, full size | Apache 2.0 |
+| OpenAI Whisper: [large-v3](https://huggingface.co/Systran/faster-whisper-large-v3), [large-v3-turbo](https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo), [small](https://huggingface.co/Systran/faster-whisper-small), [base](https://huggingface.co/Systran/faster-whisper-base) | Speech in other languages | MIT |
+| [quickmt-he-en](https://huggingface.co/quickmt/quickmt-he-en), [quickmt-en-he](https://huggingface.co/quickmt/quickmt-en-he) | Hebrew-English translation | CC BY 4.0 |
+| Meta M2M-100, converted: [1.2B](https://huggingface.co/jncraton/m2m100_1.2B-ct2-int8), [418M](https://huggingface.co/jncraton/m2m100_418M-ct2-int8) | Other translation | MIT |
+
+Built with [faster-whisper](https://github.com/SYSTRAN/faster-whisper), [CTranslate2](https://github.com/OpenNMT/CTranslate2) and
+[Qt for Python](https://doc.qt.io/qtforpython/).
+
+## Licence
+
+Copyright (C) 2026 neriacohen300
+
+EchoSub is free software under the [GNU General Public License, version 3](LICENSE). You may use, change and share it. If you distribute it or a changed
+version, you must pass on the source code under the same licence. There is no warranty.
+
+Additional permission under section 7 of that licence: you may combine EchoSub with NVIDIA's CUDA libraries (such as cuBLAS) and distribute the
+result, although those libraries are not free software. They are not part of this project; the setup downloads them only on PCs with an NVIDIA card.
