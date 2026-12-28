@@ -1,13 +1,11 @@
 """Builds dist/EchoSub-<version>-setup.exe: EchoSub with its own Python and every library, so that installing needs nothing else.
 
-Run it with Python 3.11 on Windows, after `cargo build --release --locked` in `mirror`. Needs uv and Inno Setup 6.
+Run it with Python 3.11 or newer on Windows, after `cargo build --release --locked` in `mirror`. Needs uv and Inno Setup 6.
 It takes the base Python of the environment that uv makes, so it installs nothing on this PC.
 """
 
 import argparse
-import compileall
 import os
-import py_compile
 import shutil
 import subprocess
 import tomllib
@@ -71,8 +69,11 @@ def assemble(python: Path, packages: Path) -> None:
         else:
             shutil.copy2(ROOT / name, APP / name)
     shutil.copy2(ROOT / "installer/THIRD-PARTY.txt", APP)
-    # Compiled now, so that the first start is quick and nothing is written into the program's folder later
-    compileall.compile_dir(APP, quiet=2, stripdir=str(APP), workers=0, invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
+    # Compiled now, so that the first start is quick and nothing is written into the program's folder later.
+    # By the packaged Python itself: another version would write files that it ignores
+    subprocess.run([here / "python.exe", "-I", "-B", "-m", "compileall", "-q", "-f", "-j", "0", "-s", APP, "--invalidation-mode", "unchecked-hash", APP], check=True)
+    if strange := [f.name for f in APP.rglob("*.pyc") if not f.name.endswith(".cpython-311.pyc")]:
+        raise SystemExit(f"Compiled by the wrong Python: {strange[:3]}")
 
 
 def compiler() -> str:

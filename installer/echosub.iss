@@ -41,6 +41,11 @@ Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\src"
 
+[UninstallDelete]
+; Also what Python may have written there itself
+Type: filesandordirs; Name: "{app}\python"
+Type: filesandordirs; Name: "{app}\src"
+
 [Files]
 Source: "*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
