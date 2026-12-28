@@ -14,9 +14,13 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from . import catalog, config, report, updates
 from .audio import app_volume
+from .audio.devices import DeviceWatcher
+from .audio.loopback import LoopbackSource
 from .bridge import pairing
 from .gui.control import ControlWindow, app_name
 from .gui.download import DownloadDialog
+from .gui.style import use_dark
+from .hotkeys import Hotkeys
 from .modes.browser import BrowserSession
 from .modes.delayed import DelayedSession
 from .modes.live import LiveSession
@@ -85,7 +89,7 @@ def main() -> int:
     app = QApplication(sys.argv[:1])
     app.setWindowIcon(QIcon(str(Path(__file__).parent / "gui/echosub.ico")))
     app.setApplicationName("EchoSub")
-    app.setStyle("Fusion")
+    use_dark(app)
     folder = data_folder()
     start_logging(folder / "logs")
     lock = QLockFile(str(folder / "running.lock"))
@@ -117,7 +121,7 @@ def main() -> int:
             translator.free()
         tv = speakers if s.tv_captions else None
         if s.mode == "live":
-            return LiveSession(engine, language, translate=translate, tv=tv)
+            return LiveSession(engine, language, LoopbackSource(s.output or None), translate=translate, tv=tv)
         if s.mode == "browser":
             return BrowserSession(engine, language, s.pairing_code, translate=translate, wait=s.wait_for_subtitles, tv=tv)
         if s.mode == "mirror":
@@ -150,10 +154,14 @@ def main() -> int:
             return {}
 
     apps()
+    watcher = DeviceWatcher(lambda devices: None)  # listing them takes 40 ms, too long for the windows' own thread
+    watcher.start()
+    hotkeys = Hotkeys(lambda name: control.key_pressed.emit(name))
     control = ControlWindow(settings, lambda: config.save(settings, path), overlay, new_session, apps, list_windows,
                             lambda: "with less precision, because the graphics card is short of memory" if engine.reduced else "",
                             ready, lambda: engine.wanted, folder / "updates", needs, ROOT / "extension",
-                            lambda status, screens: report.make(settings, FOLDER, folder / "logs", status, screens))
+                            lambda status, screens: report.make(settings, FOLDER, folder / "logs", status, screens),
+                            lambda: watcher.devices, hotkeys.use)
     control.show()
     log.info("started")
     if "--check" in sys.argv:
@@ -165,6 +173,8 @@ def main() -> int:
     elif new_user:
         control.show_guide()
     code = app.exec()
+    hotkeys.stop()
+    watcher.stop()
     log.info("closed")
     if control.update_row.setup:
         updates.install(control.update_row.setup)

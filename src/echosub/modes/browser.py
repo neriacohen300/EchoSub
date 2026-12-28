@@ -25,6 +25,7 @@ from ..transcribe.speakers import SpeakerChanges, Turns
 from ..transcribe.streaming import StreamingTranscriber
 from ..transcribe.vad import find_speech
 from .live import heard
+from .measures import Measures
 
 log = logging.getLogger(__name__)
 
@@ -261,6 +262,7 @@ class BrowserSession:
         self._steady = Steady()
         self._next: dict[str, int] = {}
         self._refused = -GONE  # when the extension last came without the right code
+        self._came = -GONE  # when it last came with it
         self.videos: dict[tuple[str, int], Video] = {}  # most recently used last
         self._server: BridgeServer | None = None
         self._error: str | None = None
@@ -282,7 +284,7 @@ class BrowserSession:
                             None if s["duration"] is None else float(s["duration"]),
                             bool(s.get("held")), bool(s.get("exempt")))
         with self._lock:
-            news = time.monotonic()
+            news = self._came = time.monotonic()
             before = self._pages.get(page)
             self._pages[page] = (state, news, before[2] if before and (before[0].playing or before[0].held) == (state.playing or state.held) else news)
             expected = self._next.get(page, 0)
@@ -301,6 +303,23 @@ class BrowserSession:
 
     def refused(self) -> None:
         self._refused = time.monotonic()
+
+    def paired(self) -> None:
+        self._came = time.monotonic()
+
+    @property
+    def extension(self) -> bool | None:
+        """Is it connected? False if its code is wrong, None if it was not heard lately: it only speaks from YouTube pages."""
+        if max(self._came, self._refused) < time.monotonic() - GONE:
+            return None
+        return self._came >= self._refused
+
+    def measures(self) -> Measures:
+        video, state = self.current()
+        if not video:
+            return Measures()
+        ahead = video.ahead(state.now(time.time()))
+        return Measures(0.0 if ahead else None, ahead)
 
     def _video(self, page: str, source: int) -> Video:
         key = (page, source)
@@ -342,7 +361,7 @@ class BrowserSession:
             return "Loading the speech models…"
         video, state = self.current()
         if not state and time.monotonic() - self._refused < GONE:
-            return "The extension needs the code below. Click its icon in the browser and type it there"
+            return "The extension needs the code from Settings. Click its icon in the browser and type it there"
         if not state:
             return "Waiting for YouTube. Reload its page if a video is already open"
         if not video:
@@ -352,7 +371,7 @@ class BrowserSession:
 
     def _run(self) -> None:
         try:
-            self._server = BridgeServer(self.receive, self._code, self.refused, self._port)
+            self._server = BridgeServer(self.receive, self._code, self.refused, self._port, self.paired)
             self._server.start()
             if prepare := getattr(self._engine, "prepare", None):
                 prepare(self._language)

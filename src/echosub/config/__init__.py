@@ -7,6 +7,7 @@ import re
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
+from ..hotkeys import parse
 from ..languages import NAMES, TARGETS
 
 log = logging.getLogger(__name__)
@@ -19,6 +20,7 @@ class Settings:
     show_original: bool = False  # above the translation
     tv_captions: bool = False  # at most two short lines, and a dash where another person starts to speak
     names: str = ""  # and terms that may be said, with ", " between them
+    output: str = ""  # the output device that live subtitles listen to, as Windows calls it; empty: the one Windows uses
     device: str = "auto"  # what transcribes: cuda, the graphics card; cpu, the processor; auto: the card if there is one
     model: str = "auto"  # speech model for every language but Hebrew, a name of catalog.GENERAL; auto: what suits the device
     hebrew_model: str = "auto"  # a name of catalog.HEBREW
@@ -28,6 +30,10 @@ class Settings:
     picture_later: float = 0.0  # s; the user's own correction of a delayed window's picture against its sound
     wait_for_subtitles: bool = True  # a YouTube video waits until its first subtitles are ready
     pairing_code: str = ""  # typed once into the browser extension; made at the first start
+    key_start: str = "Ctrl+Shift+F9"  # starts or stops, also while another program is in front; empty: no key
+    key_hide: str = "Ctrl+Shift+F10"  # hides or shows the subtitles
+    key_smaller: str = "Ctrl+Shift+F11"
+    key_larger: str = "Ctrl+Shift+F12"
     font: str = "Segoe UI"
     font_size: int = 30  # points
     bold: bool = True
@@ -49,6 +55,7 @@ CHOICES = {"device": ("auto", "cuda", "cpu"), "model": ("auto", *GENERAL), "hebr
           "translate_to": ("", *TARGETS), "mode": ("live", "browser", "delayed", "mirror"), "language": ("auto", *NAMES)}
 NAMES_LETTERS = 150  # the engine has room for about this many in Hebrew, and for more in English
 COLORS = ("text_color", "box_color")
+KEYS = ("key_start", "key_hide", "key_smaller", "key_larger")
 
 
 def config_file() -> Path:
@@ -85,6 +92,8 @@ def load(path: Path) -> Settings:
         if type(value) is not kind or value not in CHOICES.get(f.name, (value,)):
             continue
         if f.name in COLORS and not re.fullmatch("#[0-9a-fA-F]{6}", value):
+            continue
+        if f.name in KEYS and value and not parse(value):
             continue
         low, high = LIMITS.get(f.name, (value, value))
         if low <= value <= high:

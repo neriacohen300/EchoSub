@@ -34,7 +34,7 @@ missing. The delayed window also needs `cargo build --release` in `mirror`. `pyt
 |---|---|---|
 | NVIDIA card with 4 GB or more | Large models on the card | about 2 seconds |
 | Any other, also with AMD or Intel graphics | Medium models on the processor | about 5 to 8 seconds on an i5-14400F |
-| Slow processor | Choose **Whisper base** under **Speech model** | not measured |
+| Slow processor | Choose **Whisper base** under **Settings**, **Model for other languages** | not measured |
 
 Hebrew speech always uses a large ivrit.ai model, so on a processor it trails by 10 to 15 seconds.
 
@@ -55,7 +55,7 @@ Hebrew "mistakes" are only another spelling of the same word. The full-size mode
 
 ### Names and special terms
 
-Names are what goes wrong most often. Write the ones you expect under **Names**, with commas between them, spelled as they should appear: `Dana Levi, Haifa`.
+Names are what goes wrong most often. Write the ones you expect under **Settings**, **Names**, with commas between them, spelled as they should appear: `Dana Levi, Haifa`.
 There is room for 150 letters. In two recorded company calls (4 minutes each) with the right names given, wrong words fell from 5.9% to 4.3% and from 11.2% to 9.1%.
 Remove names that no longer fit; in two tests with names nobody said, none of them showed up in the subtitles.
 
@@ -63,21 +63,21 @@ Remove names that no longer fit; in two tests with names nobody said, none of th
 
 | Mode | For | Subtitles |
 |---|---|---|
-| **Live, nothing delayed** | Everything, also games and calls | Trail the speech |
-| **YouTube, subtitles on time** | YouTube in Brave or Chrome | On time, nothing is delayed |
-| **Delay one app's sound** | Podcasts, radio | On time; you hear the app some seconds late |
-| **Delay a window, picture and sound** | Other video | On time; you see and hear the window some seconds late |
+| **Live** | Everything, also games and calls | Trail the speech |
+| **YouTube** | YouTube in Brave or Chrome | On time, nothing is delayed |
+| **Delay an app's sound** | Podcasts, radio | On time; you hear the app some seconds late |
+| **Delay a window** | Other video | On time; you see and hear the window some seconds late |
 
 Windows cannot delay another program's video, so EchoSub says plainly when subtitles are not synchronized.
 
 ### YouTube with subtitles on time
 
-**Setup guide** in EchoSub leads you through these steps and shows when the extension is connected.
+**Setup guide**, under **Settings**, leads you through these steps and shows when the extension is connected.
 
 1. In Brave or Chrome, open `brave://extensions` or `chrome://extensions` and turn on **Developer mode**.
 2. Choose **Load unpacked** and pick the `extension` folder of EchoSub: `%LOCALAPPDATA%\Programs\EchoSub\extension`, or the one in the source.
-3. In EchoSub, choose the mode **YouTube, subtitles on time** and press **Start**.
-4. Click the EchoSub icon in the browser (it may be behind the puzzle-piece button), type the **Code** shown in EchoSub and press **Save**.
+3. In EchoSub, choose **YouTube** and press **Start**.
+4. Click the EchoSub icon in the browser (it may be behind the puzzle-piece button), type the code that EchoSub shows under **Settings** and press **Save**.
    This is needed only once.
 5. Reload YouTube pages that were already open.
 
@@ -94,6 +94,18 @@ to let it wait as described above.
 Choose the mode, pick the window and press **Start**. What you click shows after the delay. Protected video, such as Netflix, stays black.
 This mode needs a small helper program. It is included in the folders under **Releases**; otherwise build it once with
 [Rust](https://rustup.rs/): in the `mirror` folder, run `cargo build --release`.
+
+### Shortcut keys
+
+They also work while another program is in front, such as a full-screen video. Change them under **Settings**.
+
+| Keys | What they do |
+|---|---|
+| Ctrl+Shift+F9 | Start or stop |
+| Ctrl+Shift+F10 | Hide or show the subtitles |
+| Ctrl+Shift+F11, Ctrl+Shift+F12 | Smaller or larger letters |
+
+If another program already has one of them, EchoSub marks it there.
 
 ## Translation
 
@@ -115,7 +127,7 @@ runs on the processor.
 
 ## Transcript
 
-Press **Transcript** to see everything that was said, with times. **Save as…** writes SRT or VTT subtitles, or plain text. For YouTube the times are those of
+Open **Transcript** to see everything that was said, with times. **Save as…** writes SRT or VTT subtitles, or plain text. For YouTube the times are those of
 the video, so the file fits it. Each press of **Start** begins a new recording.
 
 ## Privacy

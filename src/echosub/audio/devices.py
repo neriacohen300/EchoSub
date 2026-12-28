@@ -23,10 +23,11 @@ def list_outputs() -> list[OutputDevice]:
 
 
 class DeviceWatcher:
-    """Calls `changed(devices)` from its own thread when an output appears, disappears or becomes the default."""
+    """Calls `changed(devices)` from its own thread when an output appears, disappears or becomes the default. `devices` are those seen last."""
 
     def __init__(self, changed: Callable[[list[OutputDevice]], None], interval: float = 2.0):
         self._changed, self._interval = changed, interval
+        self.devices: list[OutputDevice] = []
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="audio-devices", daemon=True)
 
@@ -47,5 +48,5 @@ class DeviceWatcher:
             else:
                 if known is not None and devices != known:
                     self._changed(devices)
-                known = devices
+                known = self.devices = devices
             self._stop.wait(self._interval)

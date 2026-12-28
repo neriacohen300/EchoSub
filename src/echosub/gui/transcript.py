@@ -10,14 +10,14 @@ from ..languages import RIGHT_TO_LEFT
 from ..subtitles import export
 from ..subtitles.model import Cue
 from ..subtitles.transcript import Recording, Transcript
-from .style import MUTED, STYLE, dark_palette
+from .style import MUTED
 
 REFRESH_MS = 500
 KINDS = (("Subtitles (*.srt)", ".srt"), ("Web subtitles (*.vtt)", ".vtt"), ("Text (*.txt)", ".txt"))
 NOTE = "Kept until you clear it or close EchoSub. Nothing is written to a file unless you save it."
 
 
-class TranscriptWindow(QWidget):
+class TranscriptPage(QWidget):
     def __init__(self, transcript: Transcript):
         super().__init__()
         self._transcript = transcript
@@ -25,10 +25,6 @@ class TranscriptWindow(QWidget):
         self._version: tuple[int, ...] | None = None
         self._rows: list[Cue] = []
         self._folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
-        self.setWindowTitle("EchoSub transcript")
-        self.setPalette(dark_palette())
-        self.setStyleSheet(STYLE)
-        self.resize(560, 640)
         self.choice = QComboBox(accessibleName="Recording")
         self.choice.currentIndexChanged.connect(self._chosen)
         self.text = QTextEdit(readOnly=True, accessibleName="Transcript")

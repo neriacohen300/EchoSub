@@ -12,6 +12,7 @@ from ..languages import RIGHT_TO_LEFT
 from ..subtitles.model import Cue
 
 HIDE_AFTER = 2000  # ms without text. A window that comes back shows its old picture for a moment, so it is emptied first and hidden later
+NOTICE = 1500  # ms that a message of EchoSub itself stays
 ORIGINAL = 0.65  # size of the original above its translation
 TV_EXAMPLE = Cue(-1, 0, 0, "- Are you coming with us?\n- Yes, in a minute.", "en")
 EXAMPLE = Cue(-1, 0, 0, "כך ייראו הכתוביות", "he", "This is what subtitles will look like")
@@ -53,6 +54,10 @@ class SubtitleWindow(QWidget):
         self.setWindowTitle("EchoSub subtitles")
         self._settings, self._lines, self._moving = settings, [], False
         self._preview = False
+        self.hidden = False  # by the user, while a session goes on
+        self._notice: Cue | None = None
+        self._notice_timer = QTimer(self, interval=NOTICE, singleShot=True)
+        self._notice_timer.timeout.connect(self._end_notice)
         self._grabbed: QPoint | None = None
         self._hide_timer = QTimer(self, interval=HIDE_AFTER, singleShot=True)
         self._hide_timer.timeout.connect(self.hide)
@@ -91,8 +96,29 @@ class SubtitleWindow(QWidget):
         self._show_or_hide()
         self.update()
 
+    def set_hidden(self, hidden: bool) -> None:
+        self.hidden = hidden
+        self._show_or_hide()
+        self.update()
+
+    def say(self, text: str) -> None:
+        """A short message about EchoSub itself, seen only if there is no subtitle in its place."""
+        self._notice = Cue(-1, 0, 0, text, "en")
+        self._notice_timer.start()
+        self._show_or_hide()
+        self.raise_()
+        self.update()
+
+    def _end_notice(self) -> None:
+        self._notice = None
+        self._show_or_hide()
+        self.update()
+
+    def _visible_lines(self) -> list[Cue]:
+        return [] if self.hidden else self._lines
+
     def _show_or_hide(self) -> None:
-        wanted = bool(self._lines) or self._moving or self._preview
+        wanted = bool(self._visible_lines()) or self._notice is not None or self._moving or self._preview
         if wanted:
             self._hide_timer.stop()
             if not self.isVisible():
@@ -113,7 +139,7 @@ class SubtitleWindow(QWidget):
         example = SAMPLE if self._moving else [TV_EXAMPLE if s.tv_captions else EXAMPLE] if self._preview else []
         small = QFont(self._font)
         small.setPointSizeF(self._font.pointSizeF() * ORIGINAL)
-        for cue in reversed(self._lines or example):
+        for cue in reversed(self._visible_lines() or example or ([self._notice] if self._notice else [])):
             bottom = self._draw(p, cue, self._font, bottom)
             if cue.original and s.show_original:
                 bottom = self._draw(p, replace(cue, text=cue.original, language="he" if is_right_to_left(cue.original) else "en"), small, bottom)

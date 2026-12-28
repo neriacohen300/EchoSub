@@ -4,6 +4,7 @@ import time
 
 from ..audio import loopback
 from ..audio.loopback import LoopbackSource
+from ..audio.source import RATE
 from ..audio.timeline import Timeline
 from ..languages import name
 from ..subtitles.cues import LiveCaptions
@@ -11,6 +12,7 @@ from ..subtitles.model import Cue
 from ..subtitles.transcript import Source
 from ..transcribe.engine import Engine
 from ..transcribe.worker import State, TranscriptionWorker
+from .measures import Measures, Recent
 
 
 def heard(language: str | None, translate) -> str:
@@ -26,7 +28,7 @@ class LiveSession:
     def __init__(self, engine: Engine, language: str | None, source=None, translate=None, tv=None):
         """`tv`: a SpeakerChanges, for captions in the way of television."""
         self._translate, self._captions = translate, LiveCaptions(translate=translate, tv=tv is not None)
-        self._timeline = Timeline(60)
+        self._timeline, self._behind = Timeline(60), Recent()
         self._source = source or LoopbackSource()
         self._worker = TranscriptionWorker(self._timeline, engine, self._on_words, language, speakers=tv)
 
@@ -60,5 +62,10 @@ class LiveSession:
         spoken = heard(self._worker.language, self._translate)
         return f"Listening: {spoken}" if spoken else "Listening"
 
+    def measures(self) -> Measures:
+        return Measures(self._behind.middle)
+
     def _on_words(self, words) -> None:
         self._captions.add(words, time.perf_counter())
+        if (heard_at := self._timeline.clock_at(int(words[-1].end * RATE))) is not None:
+            self._behind.add(max(0.0, time.perf_counter() - heard_at))

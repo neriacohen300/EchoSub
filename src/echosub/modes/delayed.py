@@ -14,6 +14,7 @@ from ..audio.amplify import Amplifier
 from ..audio.app_volume import MixerEntry, QuietedApp
 from ..audio.loopback import LoopbackSource
 from ..audio.playback import DelayedPlayer
+from ..audio.source import RATE
 from ..audio.timeline import Timeline
 from ..subtitles.cues import LATENCY, TimedCaptions
 from ..subtitles.model import Cue
@@ -21,6 +22,7 @@ from ..subtitles.transcript import Source
 from ..transcribe.engine import Engine
 from ..transcribe.worker import State, TranscriptionWorker
 from .live import heard
+from .measures import Measures, Recent
 
 log = logging.getLogger(__name__)
 
@@ -44,8 +46,8 @@ class DelayedSession:
         self.source = LoopbackSource(pid=lambda: self.app.pid)
         self.player = DelayedPlayer(self.timeline, delay, output)
         self.captions = TimedCaptions(self.player, delay, getattr(engine, "latency", LATENCY), translate, tv is not None)
-        self._translate = translate
-        self.worker = TranscriptionWorker(self.timeline, engine, self.captions.add, language, self._due, tv)
+        self._translate, self._behind = translate, Recent()
+        self.worker = TranscriptionWorker(self.timeline, engine, self._on_words, language, self._due, tv)
         self._error: str | None = None
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="delayed-session", daemon=True)
@@ -70,6 +72,15 @@ class DelayedSession:
     def sources(self) -> list[Source]:
         """For the transcript."""
         return [Source(self._name, self.captions.store, lambda: self.timeline.clock_at(0))]
+
+    def measures(self) -> Measures:
+        now = self.player.now()
+        return Measures() if now is None else Measures(self._behind.middle, max(0.0, self.timeline.end / RATE - now))
+
+    def _on_words(self, words) -> None:
+        self.captions.add(words)
+        if (now := self.player.now()) is not None:
+            self._behind.add(max(0.0, now - words[0].start))
 
     def _before(self) -> None:
         """Runs before the app's volume is changed. For modes that delay more than the sound."""

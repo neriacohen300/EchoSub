@@ -20,7 +20,7 @@ log = logging.getLogger(__name__)
 
 PAGE = "https://github.com/neriacohen300/EchoSub/issues/new"
 LINES = 200  # of the log
-PRIVATE = {"names", "pairing_code", "app", "screen"}  # settings of which only is said whether they are set
+PRIVATE = {"names", "pairing_code", "app", "screen", "output"}  # settings of which only is said whether they are set
 _CODE = re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+[^\\/\"'<>|:*?\r\n]+", re.IGNORECASE)
 
 
