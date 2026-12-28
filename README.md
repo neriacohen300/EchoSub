@@ -16,7 +16,8 @@ You need Windows 11 and about 3 to 12 GB of free space, depending on the models 
 
 1. Download `EchoSub-…-setup.exe` from [Releases](https://github.com/neriacohen300/EchoSub/releases) and open it. Windows may warn, because the program is not
    signed: choose **More info**, then **Run anyway**. It installs for your account only and needs no administrator rights.
-2. Open EchoSub from the Start menu and press **Start**. EchoSub asks before it downloads a speech or translation model, and only gets those your settings
+2. Open EchoSub from the Start menu. A short guide asks what you listen to and what for, and helps you add the browser extension for YouTube. **Setup guide**
+   opens it again. Then press **Start**. EchoSub asks before it downloads a speech or translation model, and only gets those your settings
    need. With an NVIDIA card it also asks for NVIDIA's cuBLAS library (0.6 GB, under NVIDIA's own licence).
 
 To update, press **Check for updates** in EchoSub. It asks github.com only then, never by itself.
@@ -71,6 +72,8 @@ Windows cannot delay another program's video, so EchoSub says plainly when subti
 
 ### YouTube with subtitles on time
 
+**Setup guide** in EchoSub leads you through these steps and shows when the extension is connected.
+
 1. In Brave or Chrome, open `brave://extensions` or `chrome://extensions` and turn on **Developer mode**.
 2. Choose **Load unpacked** and pick the `extension` folder of EchoSub: `%LOCALAPPDATA%\Programs\EchoSub\extension`, or the one in the source.
 3. In EchoSub, choose the mode **YouTube, subtitles on time** and press **Start**.
@@ -78,7 +81,13 @@ Windows cannot delay another program's video, so EchoSub says plainly when subti
    This is needed only once.
 5. Reload YouTube pages that were already open.
 
-The extension works only on youtube.com. It copies the sound the page has loaded to EchoSub on this PC, and to nowhere else.
+After updating EchoSub, reload the extension once: on the extensions page, press the round arrow on EchoSub's card, then reload the YouTube page.
+
+A video waits a moment at its start, or after you skip far, until its first subtitles are ready: under a second with an NVIDIA card in most of our tests, 5 to 10
+seconds without one, never more than about 12. Press play to go on at once, or turn off **Wait for the first subtitles**. Advertisements and live streams do not wait.
+
+The extension works only on youtube.com. It copies the sound the page has loaded to EchoSub on this PC, and to nowhere else. The only thing it does to a video is
+to let it wait as described above.
 
 ### Delay a window
 
@@ -91,6 +100,19 @@ This mode needs a small helper program. It is included in the folders under **Re
 Choose a language under **Translate to**. Hebrew to English and English to Hebrew have models of their own and are clearly better than the rest,
 which one general model does. Translations are made sentence by sentence, can be wrong, and are not suited to anything important.
 
+## TV captions
+
+Turn on **TV captions** for captions as on television: at most two short lines, and a dash where another person starts to speak.
+
+```
+Are you coming with us?
+- Yes, in a minute.
+```
+
+EchoSub hears that the speaker changes, not who it is. In a recorded meeting of four people who often interrupt each other, it marked about two of three changes, and
+eight to nine of ten dashes were right. Quick words such as "okay" are missed most. A calm conversation of two works better. It needs a small model (6 MB), which
+runs on the processor.
+
 ## Transcript
 
 Press **Transcript** to see everything that was said, with times. **Save as…** writes SRT or VTT subtitles, or plain text. For YouTube the times are those of
@@ -100,6 +122,9 @@ the video, so the file fits it. Each press of **Start** begins a new recording.
 
 Sound is kept in memory only and never leaves your PC. What was said is written to a file only if you save the transcript, and never to a log. The internet is used only for the downloads you
 agree to, and to ask github.com for a new version when you press **Check for updates**.
+
+**Report a problem** shows technical details: your hardware, changed settings and the latest messages of the log. It leaves out what was said, the names you typed, your code
+and your user name. You can change the text before you copy or save it. EchoSub sends nothing by itself.
 
 ## Credits
 
@@ -112,6 +137,7 @@ The models are not part of this project; EchoSub downloads them from their maker
 | OpenAI Whisper: [large-v3](https://huggingface.co/Systran/faster-whisper-large-v3), [large-v3-turbo](https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo), [small](https://huggingface.co/Systran/faster-whisper-small), [base](https://huggingface.co/Systran/faster-whisper-base) | Speech in other languages | MIT |
 | [quickmt-he-en](https://huggingface.co/quickmt/quickmt-he-en), [quickmt-en-he](https://huggingface.co/quickmt/quickmt-en-he) | Hebrew-English translation | CC BY 4.0 |
 | Meta M2M-100, converted: [1.2B](https://huggingface.co/jncraton/m2m100_1.2B-ct2-int8), [418M](https://huggingface.co/jncraton/m2m100_418M-ct2-int8) | Other translation | MIT |
+| [pyannote segmentation 3.0](https://huggingface.co/onnx-community/pyannote-segmentation-3.0), converted | Changes of speaker, for TV captions | MIT |
 
 Built with [faster-whisper](https://github.com/SYSTRAN/faster-whisper), [CTranslate2](https://github.com/OpenNMT/CTranslate2) and
 [Qt for Python](https://doc.qt.io/qtforpython/).

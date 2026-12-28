@@ -126,7 +126,7 @@ class TranscriptWindow(QWidget):
         if c.original:
             # Marks that give the line its own direction; without them its full stop lands on the wrong side
             cursor.insertText(f"\u2068{c.original}\u2069\u2028", quiet)
-        cursor.insertText(c.text, plain)
+        cursor.insertText(export.one_line(c), plain)
 
     def _copy(self) -> None:
         QGuiApplication.clipboard().setText(export.txt(self._shown.cues()))

@@ -19,6 +19,8 @@
     }
   });
 
+  const hold = (on) => window.postMessage({ echosubHold: on }, location.origin); // to hook.js
+
   const text = (buffer) => {
     const bytes = new Uint8Array(buffer);
     let s = "";
@@ -29,6 +31,7 @@
   async function flush() {
     if (busy || !state) return;
     busy = true;
+    let again = false; // the video waits for its first subtitles, so ask again soon
     try {
       const from = Math.max(sent, first), batch = [];
       for (let i = from - first, size = 0; i < pieces.length && size < BATCH; i++) {
@@ -36,11 +39,13 @@
         batch.push({ ...pieces[i], data: text(pieces[i].data) });
       }
       const reply = await chrome.runtime.sendMessage({ page: PAGE, state, from, pieces: wait ? [] : batch });
-      if (reply && Number.isInteger(reply.next)) { sent = reply.next; wait = 0; } // the number EchoSub wants next; 0 after it was started
+      if (reply && Number.isInteger(reply.next)) { sent = reply.next; wait = 0; again = reply.hold === true; } // the number EchoSub wants next; 0 after it was started
       else wait = 4; // EchoSub is not running or does not accept the code: only ask again now and then
     } catch { wait = 40; } // the extension was reloaded; this page needs a reload too
     busy = false;
+    hold(again);
     if (!wait && sent < first + pieces.length) setTimeout(flush, 0);
+    else if (again) setTimeout(flush, 100);
   }
   setInterval(() => { if (wait > 1) wait--; else flush(); }, 250);
 })();

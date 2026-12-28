@@ -3,6 +3,7 @@
 import logging
 import threading
 from collections import deque
+from collections.abc import Callable
 
 import numpy as np
 
@@ -95,7 +96,9 @@ class MediaAudio:
 class PartDecoder:
     """Decodes one unbroken run of file bytes on its own thread, as they arrive."""
 
-    def __init__(self, mime: str, offset: float, audio: MediaAudio):
+    def __init__(self, mime: str, offset: float, audio: MediaAudio, begins: Callable[[int], None] | None = None):
+        """`begins` is called with the position of the first sound, before it is put into `audio`."""
+        self._begins = begins
         self._format = "webm" if "webm" in mime else "mp4"
         self._offset, self._audio = offset, audio
         self._ready = threading.Condition()
@@ -147,6 +150,9 @@ class PartDecoder:
                     if resampler is None or abs(at - expected) > JOINED:
                         resampler = av.AudioResampler(format="flt", layout="mono", rate=RATE)
                         position = expected = at
+                        if self._begins:
+                            self._begins(at)
+                            self._begins = None
                     expected += frame.samples * RATE / frame.sample_rate
                     for out in resampler.resample(frame):
                         x = out.to_ndarray().reshape(-1)

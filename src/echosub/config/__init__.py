@@ -17,6 +17,7 @@ class Settings:
     language: str = "auto"  # what is spoken: auto or a code of languages.NAMES
     translate_to: str = ""  # empty: subtitles show what was said
     show_original: bool = False  # above the translation
+    tv_captions: bool = False  # at most two short lines, and a dash where another person starts to speak
     names: str = ""  # and terms that may be said, with ", " between them
     device: str = "auto"  # what transcribes: cuda, the graphics card; cpu, the processor; auto: the card if there is one
     model: str = "auto"  # speech model for every language but Hebrew, a name of catalog.GENERAL; auto: what suits the device
@@ -25,6 +26,7 @@ class Settings:
     app: str = ""  # program file name of the app, or of the window's app, to delay
     delay: float = 10.0  # s
     picture_later: float = 0.0  # s; the user's own correction of a delayed window's picture against its sound
+    wait_for_subtitles: bool = True  # a YouTube video waits until its first subtitles are ready
     pairing_code: str = ""  # typed once into the browser extension; made at the first start
     font: str = "Segoe UI"
     font_size: int = 30  # points

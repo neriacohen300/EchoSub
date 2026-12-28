@@ -21,8 +21,8 @@ BLACK_AFTER = 4.0  # s of black picture before we mention protected video
 
 class MirrorSession(DelayedSession):
     def __init__(self, engine: Engine, language: str | None, name: str, window: Window, delay: float, marker: Path, output: str | None = None,
-                 is_app=None, picture=DelayedPicture, picture_later: float = 0.0, translate=None):
-        super().__init__(engine, language, name, is_app or (lambda e: e.exe == window.exe), delay, marker, output, translate)
+                 is_app=None, picture=DelayedPicture, picture_later: float = 0.0, translate=None, tv=None):
+        super().__init__(engine, language, name, is_app or (lambda e: e.exe == window.exe), delay, marker, output, translate, tv)
         self._window, self._make = window, picture
         self.picture = None
         self.picture_later = picture_later  # s; may be changed while running. The helper keeps a spare second, so stay well below that

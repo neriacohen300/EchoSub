@@ -12,6 +12,7 @@ from ..subtitles.model import Word
 from . import SPEECH_RATE
 from .engine import Engine, EngineError
 from .language import LanguageTracker
+from .speakers import SpeakerChanges, Turns
 from .streaming import StreamingTranscriber
 from .vad import find_speech
 
@@ -32,10 +33,11 @@ class TranscriptionWorker:
     """`on_words` receives newly committed words, from the worker thread."""
 
     def __init__(self, timeline: Timeline, engine: Engine, on_words: Callable[[list[Word]], None], language: str | None = None,
-                 due: Callable[[], float | None] = lambda: None):
-        """`due` returns the source time up to which words are needed on screen, or None."""
+                 due: Callable[[], float | None] = lambda: None, speakers: SpeakerChanges | None = None):
+        """`due` returns the source time up to which words are needed on screen, or None. With `speakers`, words tell where another person starts."""
         self._audio, self._engine, self._on_words, self._due = SpeechAudio(timeline), engine, on_words, due
         self._language = LanguageTracker(language)
+        self._turns = Turns(speakers, self._audio.read) if speakers else None
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="transcription", daemon=True)
         self.state = State.STOPPED
@@ -88,5 +90,7 @@ class TranscriptionWorker:
             stream.skip_to(first)
         stream.add(self._audio.read(stream.end, end - stream.end))
         words = stream.step(self._due())
+        if words and self._turns:
+            words = self._turns.mark(words, self._audio.start, self._audio.end)
         if words:
             self._on_words(words)

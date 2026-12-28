@@ -23,11 +23,12 @@ def heard(language: str | None, translate) -> str:
 class LiveSession:
     """One run from Start to Stop. `language` is a code of languages.NAMES or None for automatic."""
 
-    def __init__(self, engine: Engine, language: str | None, source=None, translate=None):
-        self._translate, self._captions = translate, LiveCaptions(translate=translate)
+    def __init__(self, engine: Engine, language: str | None, source=None, translate=None, tv=None):
+        """`tv`: a SpeakerChanges, for captions in the way of television."""
+        self._translate, self._captions = translate, LiveCaptions(translate=translate, tv=tv is not None)
         self._timeline = Timeline(60)
         self._source = source or LoopbackSource()
-        self._worker = TranscriptionWorker(self._timeline, engine, self._on_words, language)
+        self._worker = TranscriptionWorker(self._timeline, engine, self._on_words, language, speakers=tv)
 
     def start(self) -> None:
         self._source.start(self._timeline.add)

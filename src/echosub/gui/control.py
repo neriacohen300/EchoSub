@@ -18,6 +18,8 @@ from ..modes.windows import Window
 from ..overlay.window import SubtitleWindow
 from ..subtitles.transcript import Transcript
 from .design import DesignDialog
+from .guide import GuideDialog
+from .report import ReportDialog, screens
 from .style import STYLE, dark_palette
 from .transcript import TranscriptWindow
 from .update import UpdateRow
@@ -34,9 +36,9 @@ HEBREW = (("Automatic", "auto"), ("ivrit.ai large-v3, full size, slower", "ivrit
 MODES = (("Live, nothing delayed", "live"), ("YouTube, subtitles on time", "browser"), ("Delay one app's sound", "delayed"), ("Delay a window, picture and sound", "mirror"))
 NOTES = {
     "live": "Subtitles appear about 2 to 3 seconds after the speech. The sound and the video are not delayed.",
-    "browser": "Subtitles are made from sound the browser has already loaded, so they are on time and nothing is delayed. The first "
-               "seconds of a video, or after a skip, may have none. Needs the EchoSub extension in Brave or Chrome; the README says how to "
-               "add it. Type the code above into it once. Reload YouTube pages that were already open.",
+    "browser": "Subtitles are made from sound the browser has already loaded, so they are on time. If "
+               "videos do not wait, their first seconds, or those after a far skip, may have none. Needs the EchoSub extension in Brave or Chrome; Setup guide helps "
+               "you to add it. Type the code above into it once. Reload YouTube pages that were already open.",
     "delayed": "You hear the app late, with subtitles on time. Its video is NOT delayed and runs ahead, so this suits podcasts, radio and "
                "other sound. While it runs, EchoSub keeps the app turned down in the Windows Volume Mixer, and puts it back when you stop.",
     "mirror": "A copy of the window covers it, with picture and sound late and subtitles on time. Clicks and keys still work, but you see and "
@@ -48,12 +50,13 @@ BEST_EFFORT_NOTE = " With a delay under {} seconds, subtitles are short and some
 ON_PROCESSOR = {
     "live": "Subtitles appear about {} seconds after the speech when the processor makes them, and later on a slow PC. The sound and the "
             "video are not delayed. Choosing the language is faster than Automatic.",
-    "browser": " The processor needs about 10 seconds to get ahead after a start or a skip, and cannot keep up at double speed.",
+    "browser": " The processor needs 5 to 10 seconds to get ahead after a start or a far skip, longer on a slow PC, and may not keep up at double speed.",
     "delayed": " The processor is kept busy; a slow PC may not keep up.",
 }
 ON_PROCESSOR["mirror"] = ON_PROCESSOR["delayed"]
 BEHIND = {"stock-turbo": "10 to 15", "ivrit-turbo": "10 to 15", "whisper-small": "5 to 8", "whisper-base": "4 to 6"}
 TOO_SLOW = " Full-size speech models are too slow for the processor, so a smaller one is used."
+TV = " TV captions have at most two short lines. A dash marks another speaker; when people talk quickly or together, some are missed."
 TRANSLATING = " Translations are made on this PC and can contain mistakes."
 
 
@@ -77,7 +80,8 @@ class ControlWindow(QWidget):
     """`new_session(settings, window)` makes an object with start, stop, lines, status and failed, such as LiveSession. `apps()` gives the
     program file names of apps with sound, and whether each is playing. `windows()` gives the windows to choose from. `remark()` is added to the
     status while running. `ready(heard)` sees to it that the models are here, and is false if the user does not want to download them; `wanted()` is the
-    language heard for which a running session had none. `updates` is the folder for a new version.
+    language heard for which a running session had none. `updates` is the folder for a new version. `needs` and `extension` are for the guide.
+    `report(status, screens)` makes the technical details of a problem report.
 
     Sessions are stopped on a helper thread, because a running transcription pass has to finish first.
     """
@@ -85,7 +89,9 @@ class ControlWindow(QWidget):
     def __init__(self, settings: Settings, save: Callable[[], None], overlay: SubtitleWindow, new_session: Callable,
                  apps: Callable[[], dict[str, bool]] = dict, windows: Callable[[], list[Window]] = list,
                  remark: Callable[[], str] = str, ready: Callable[[str | None], bool] = lambda heard: True,
-                 wanted: Callable[[], str | None] = lambda: None, updates: Path = Path()):
+                 wanted: Callable[[], str | None] = lambda: None, updates: Path = Path(),
+                 needs: Callable[[], tuple[str, int]] = lambda: ("", 0), extension: Path = Path(),
+                 report: Callable[[str, str], str] = lambda status, screens: ""):
         super().__init__()
         self._settings, self._save, self._overlay, self._new_session = settings, save, overlay, new_session
         self._apps, self._windows, self._remark = apps, windows, remark
@@ -93,6 +99,8 @@ class ControlWindow(QWidget):
         self._stopping: threading.Thread | None = None
         self._start_again = self._asking = False
         self._ready, self._wanted, self._heard = ready, wanted, None
+        self._needs, self._extension, self.guide = needs, extension, None
+        self._report, self.report = report, None
         self.transcript = Transcript()
         self._recorded, self._recorded_mode = None, ""  # the latest session, also after it was stopped
         self.transcript_window = TranscriptWindow(self.transcript)
@@ -109,6 +117,9 @@ class ControlWindow(QWidget):
         self.target.currentIndexChanged.connect(self._target_changed)
         self.both = QCheckBox("Show the original too", checked=settings.show_original)
         self.both.toggled.connect(self._both_changed)
+        self.tv = QCheckBox("TV captions", checked=settings.tv_captions)
+        self.tv.setToolTip("At most two short lines, and a dash where another person starts to speak.")
+        self.tv.toggled.connect(self._tv_changed)
         self.names = QLineEdit(settings.names, maxLength=NAMES_LETTERS, placeholderText="Such as Dana Levi, Haifa")
         self.names.setToolTip("Names and special terms you expect to hear, with commas between them. EchoSub then recognizes and spells them better.\n"
                               "Write them as they should appear. A few that matter work best.")
@@ -146,6 +157,10 @@ class ControlWindow(QWidget):
         line.addWidget(code_text, 1)
         line.addWidget(copy)
         self.code.setFocusProxy(code_text)
+        self.wait = QCheckBox("Wait for the first subtitles", checked=settings.wait_for_subtitles)
+        self.wait.setToolTip("A video stops for a moment at its start, or after you skip far, until its subtitles are ready.\n"
+                             "Pressing play goes on at once. Advertisements and live streams never wait.")
+        self.wait.toggled.connect(self._wait_changed)
         self.note = QLabel(objectName="note", wordWrap=True)
         self.design = QPushButton("Subtitle design")
         self.design.clicked.connect(lambda: DesignDialog(settings, save, overlay, self).open())
@@ -153,12 +168,16 @@ class ControlWindow(QWidget):
         self.move_button.toggled.connect(self._move_toggled)
         self.transcript_button = QPushButton("Transcript")
         self.transcript_button.clicked.connect(self._show_transcript)
+        self.guide_button = QPushButton("Setup guide")
+        self.guide_button.clicked.connect(self.show_guide)
+        self.report_button = QPushButton("Report a problem")
+        self.report_button.clicked.connect(self.show_report)
         self.update_row = UpdateRow(updates, self.close, lambda: bool(self.transcript.recordings))
-        rows = (("&Mode", self.mode), ("&App", self.app), ("&Window", self.window_box), ("&Delay", self.delay), ("&Picture", self.shift), ("&Code", self.code),
-                ("&Language", self.language), ("&Translate to", self.target), ("", self.both), ("&Names", self.names), ("&Run on", self.device), ("Speech m&odel", self.model),
+        rows = (("&Mode", self.mode), ("&App", self.app), ("&Window", self.window_box), ("&Delay", self.delay), ("&Picture", self.shift), ("&Code", self.code), ("", self.wait),
+                ("&Language", self.language), ("&Translate to", self.target), ("", self.both), ("", self.tv), ("&Names", self.names), ("&Run on", self.device), ("Speech m&odel", self.model),
                 ("&Hebrew model", self.hebrew))
         self._only_in = {self.app: ("delayed",), self.window_box: ("mirror",), self.delay: ("delayed", "mirror"), self.shift: ("mirror",),
-                         self.code: ("browser",)}
+                         self.code: ("browser",), self.wait: ("browser",)}
         self._labels = {}
 
         grid = QGridLayout(self)
@@ -177,11 +196,16 @@ class ControlWindow(QWidget):
         looks.addWidget(self.design)
         looks.addWidget(self.move_button)
         grid.addLayout(looks, len(rows) + 2, 0, 1, 2)
-        grid.addWidget(self.transcript_button, len(rows) + 3, 0, 1, 2)
-        grid.addWidget(self.note, len(rows) + 4, 0, 1, 2)
+        more = QHBoxLayout()
+        more.setSpacing(8)
+        more.addWidget(self.transcript_button)
+        more.addWidget(self.guide_button)
+        grid.addLayout(more, len(rows) + 3, 0, 1, 2)
+        grid.addWidget(self.report_button, len(rows) + 4, 0, 1, 2)
+        grid.addWidget(self.note, len(rows) + 5, 0, 1, 2)
         grid.setColumnStretch(1, 1)
-        grid.setRowStretch(len(rows) + 5, 1)
-        grid.addWidget(self.update_row, len(rows) + 6, 0, 1, 2)
+        grid.setRowStretch(len(rows) + 6, 1)
+        grid.addWidget(self.update_row, len(rows) + 7, 0, 1, 2)
         self.setMinimumWidth(360)
         self.look_for_apps()
         self._show_mode()
@@ -225,6 +249,22 @@ class ControlWindow(QWidget):
         self.transcript_window.raise_()
         self.transcript_window.activateWindow()
 
+    def show_report(self) -> None:
+        status, size = self.status.text(), screens()
+        self.report = ReportDialog(lambda: self._report(status, size), self)
+        self.report.show()  # beside the windows, because the problem may be on the screen now
+
+    def show_guide(self) -> None:
+        """Its choices are made in this window's lists, which save them."""
+        boxes = {"language": self.language, "translate_to": self.target, "mode": self.mode, "model": self.model, "hebrew_model": self.hebrew}
+
+        def choose(name: str, value: str) -> None:
+            boxes[name].setCurrentIndex(boxes[name].findData(value))
+
+        lists = [[(box.itemText(i), box.itemData(i)) for i in range(box.count())] for box in (self.language, self.target)]
+        self.guide = GuideDialog(self._settings, choose, lists, self._needs, self._ready, self._extension, parent=self)
+        self.guide.open()
+
     def _stop(self) -> None:
         session, self._session = self._session, None
         self._stopping = threading.Thread(target=session.stop, name="stop-session")
@@ -257,6 +297,16 @@ class ControlWindow(QWidget):
         if names != self._settings.names:
             self._settings.names = names
             self._changed()
+
+    def _wait_changed(self, wait: bool) -> None:
+        self._settings.wait_for_subtitles = wait
+        self._changed()
+
+    def _tv_changed(self, tv: bool) -> None:
+        self._settings.tv_captions = tv
+        self._overlay.place()
+        self._show_mode()
+        self._changed()
 
     def _both_changed(self, both: bool) -> None:
         self._settings.show_original = both
@@ -296,7 +346,8 @@ class ControlWindow(QWidget):
         for widget, modes in self._only_in.items():
             widget.setVisible(mode in modes)
             self._labels[widget].setVisible(mode in modes)
-        self.both.setVisible(bool(self._settings.translate_to))
+        for widget in (self.both, self._labels[self.both]):
+            widget.setVisible(bool(self._settings.translate_to))
         for widget, needed in ((self.model, self._settings.language != "he"), (self.hebrew, self._settings.language in ("auto", "he"))):
             widget.setVisible(needed)
             self._labels[widget].setVisible(needed)
@@ -310,7 +361,18 @@ class ControlWindow(QWidget):
             note += TOO_SLOW
         if self._settings.translate_to:
             note += TRANSLATING
+        if self._settings.tv_captions:
+            note += TV
         self.note.setText(note)
+        self._fit()
+
+    def _fit(self) -> None:
+        """Qt does not make a window higher by itself when wrapped text needs more lines."""
+        if not self.isVisible():
+            return  # it gets the right size when it is shown
+        self.layout().activate()
+        if (needed := self.layout().totalHeightForWidth(self.width())) > self.height():
+            self.resize(self.width(), needed)
 
     def look_for_apps(self) -> None:
         """Keep the list of apps current, but never while it is open or in use."""
@@ -387,6 +449,7 @@ class ControlWindow(QWidget):
         self.start.setText("Stop" if session else "Start")
         ready = {"live": True, "browser": True, "delayed": bool(self._settings.app), "mirror": self._chosen_window() is not None}[self._settings.mode]
         self.start.setEnabled(self._stopping is None and not self._asking and (session is not None or ready))
+        self.guide_button.setEnabled(self.start.text() == "Start" and self._stopping is None and not self._asking)  # both would use the browser connection
         for widget, name, value in ((self.start, "running", bool(session)), (self.status, "failed", failed)):
             if widget.property(name) != value:
                 widget.setProperty(name, value)
@@ -399,6 +462,9 @@ class ControlWindow(QWidget):
         self._transcript_timer.stop()
         self._start_again = False
         self.transcript_window.close()
+        for dialog in (self.guide, self.report):
+            if dialog:
+                dialog.close()
         self._overlay.hide()
         self.hide()
         if self._session:

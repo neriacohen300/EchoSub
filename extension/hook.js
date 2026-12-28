@@ -1,5 +1,6 @@
 // Runs inside the page. Copies the sound the player hands to the browser and reports where playback is.
-// Must never disturb the player: every addition is wrapped, and the original function always runs.
+// Must not disturb the player: every addition is wrapped, and the original function always runs. The one thing it does to the video is to
+// let it wait for its first subtitles, if EchoSub asks for that.
 (() => {
   const sources = new WeakMap(); // MediaSource -> number
   const byUrl = new Map(); // blob URL -> number of its MediaSource
@@ -53,7 +54,36 @@
     send({ kind: "audio", source: t.source, buffer: t.buffer, part: t.part, init, mime: t.mime, offset: t.offset, data: copy.buffer }, [copy.buffer]);
   });
 
+  const EXEMPT = ".ad-showing, ytd-video-preview"; // YouTube's marks for an advertisement and a preview in a list
+  const UNSURE = 2000, LONGEST = 15000, ECHO = 300, FREE = 1000;
+  // ms: without word from EchoSub, altogether, in which the player itself may press play, and in which an older answer is ignored after that
+  let current = null, held = null, free = 0; // the video last reported; { video, since, news } while it waits; no waiting before `free`
+
+  function goOn() {
+    const { video } = held;
+    held = null; // first, so that this play is not taken for the user's
+    if (video.paused && !video.ended) video.play()?.catch(() => {});
+  }
+  function hold(on) {
+    const now = performance.now();
+    if (held) on ? (held.news = now) : goOn();
+    else if (on && now > free && current && !current.paused && !current.ended) {
+      held = { video: current, since: now, news: now };
+      current.pause();
+    }
+  }
+  function played(video) {
+    if (held?.video !== video) return;
+    if (performance.now() - held.since < ECHO) video.pause();
+    else { held = null; free = performance.now() + FREE; } // the user does not want to wait
+  }
+  window.addEventListener("message", (e) => {
+    if (e.source === window && e.origin === location.origin && typeof e.data?.echosubHold === "boolean") quietly(() => hold(e.data.echosubHold));
+  });
+
   function report() {
+    const now = performance.now();
+    if (held && (now - held.news > UNSURE || now - held.since > LONGEST)) { free = now + FREE; goOn(); }
     let best = null, score = -1;
     for (const v of document.querySelectorAll("video")) {
       if (!heard.has(byUrl.get(v.src))) continue;
@@ -61,17 +91,20 @@
       if (s > score) { best = v; score = s; }
     }
     if (!best) return;
+    current = best;
     watch(best);
     send({
       kind: "state", source: byUrl.get(best.src), time: best.currentTime, rate: best.playbackRate, at: Date.now() / 1000,
       playing: !best.paused && !best.seeking && !best.ended && best.readyState >= 3,
       duration: Number.isFinite(best.duration) ? best.duration : null,
+      held: held?.video === best, exempt: !!best.closest(EXEMPT),
     });
   }
   const watched = new WeakSet();
   function watch(video) {
     if (watched.has(video)) return;
     watched.add(video);
+    video.addEventListener("play", () => quietly(() => played(video)));
     for (const event of ["play", "playing", "pause", "waiting", "seeking", "seeked", "ratechange", "ended"])
       video.addEventListener(event, () => quietly(report));
   }

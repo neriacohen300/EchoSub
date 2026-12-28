@@ -90,6 +90,13 @@ class StreamingTranscriber:
         """Words heard in the last pass that may still change."""
         return list(self._previous)
 
+    @property
+    def settled(self) -> int:
+        """Position up to which the words are final, or nothing was said."""
+        if self._previous:
+            return int(self._previous[0].start * RATE)
+        return self.end if self._language.current else self._done
+
     def add(self, audio: np.ndarray) -> None:
         self._audio = np.concatenate((self._audio, audio))
 

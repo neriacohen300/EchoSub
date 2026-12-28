@@ -22,8 +22,9 @@ class BridgeServer:
     anything. Another program could, which is what the code is for.
     """
 
-    def __init__(self, receive: Callable[[dict], dict], code: str, refused: Callable[[], None], port: int = PORT):
-        """Raises OSError if the port is taken."""
+    def __init__(self, receive: Callable[[dict], dict], code: str, refused: Callable[[], None], port: int = PORT,
+                 paired: Callable[[], object] = lambda: None):
+        """`paired()` is called when the extension checks its code and it is right. Raises OSError if the port is taken."""
 
         class Handler(BaseHTTPRequestHandler):
             timeout = 10
@@ -37,6 +38,8 @@ class BridgeServer:
                 if not matches(code, self.headers.get("X-EchoSub-Code") or ""):
                     refused()
                     return self.send_error(401)
+                if self.path == "/pair":
+                    paired()
                 try:
                     answer = json.dumps({"paired": True} if self.path == "/pair" else receive(json.loads(body))).encode()
                 except (ValueError, KeyError, TypeError) as e:

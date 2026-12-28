@@ -36,15 +36,16 @@ class DelayedSession:
     """One run from Start to Stop. `is_app` picks the app's entries in the Volume Mixer; `name` is for messages."""
 
     def __init__(self, engine: Engine, language: str | None, name: str, is_app: Callable[[MixerEntry], bool], delay: float, marker: Path,
-                 output: str | None = None, translate=None):
+                 output: str | None = None, translate=None, tv=None):
+        """`tv`: a SpeakerChanges, for captions in the way of television."""
         self._name, self._delay = name, delay
         self.timeline = Timeline(delay + 30)
         self.app = QuietedApp(marker, is_app)
         self.source = LoopbackSource(pid=lambda: self.app.pid)
         self.player = DelayedPlayer(self.timeline, delay, output)
-        self.captions = TimedCaptions(self.player, delay, getattr(engine, "latency", LATENCY), translate)
+        self.captions = TimedCaptions(self.player, delay, getattr(engine, "latency", LATENCY), translate, tv is not None)
         self._translate = translate
-        self.worker = TranscriptionWorker(self.timeline, engine, self.captions.add, language, self._due)
+        self.worker = TranscriptionWorker(self.timeline, engine, self.captions.add, language, self._due, tv)
         self._error: str | None = None
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="delayed-session", daemon=True)

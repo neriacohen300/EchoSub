@@ -68,6 +68,9 @@ SOURCES = {  # folder: (repository and version, {file: (size, SHA-256)})
         "tokenizer.json": (2203239, "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"),
         "vocabulary.txt": (459861, "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"),
     }),
+    "speaker-changes": ("onnx-community/pyannote-segmentation-3.0/resolve/733a93b6473d019a773298e08cefa686894b1854", {
+        "onnx/model.onnx": (5986908, "057ee564753071c0b09b5b611648b50ac188d50846bff5f01e9f7bbf1591ea25"),
+    }),
     "translate-he-en": ("quickmt/quickmt-he-en/resolve/417b646ecfb987e0865208ec6de05c552d6f3e29", {
         "config.json": (223, "66edc5d58ceb812a41b4b784497001f815c35400884f40984b19de29e1bc3d69"),
         "model.bin": (409915789, "893be4bf2f2dd3193df48ed1ed945577abc9cc7daa39b2a08e7de09ab0a79b65"),

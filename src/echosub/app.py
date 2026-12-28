@@ -12,7 +12,7 @@ from PySide6.QtCore import QLockFile, QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from . import catalog, config, updates
+from . import catalog, config, report, updates
 from .audio import app_volume
 from .bridge import pairing
 from .gui.control import ControlWindow, app_name
@@ -24,7 +24,8 @@ from .modes.mirror import MirrorSession
 from .modes.windows import Window, list_windows
 from .overlay.window import SubtitleWindow
 from .transcribe import whisper_engine
-from .transcribe.download import LIBRARY, missing
+from .transcribe.download import LIBRARY, arrived, missing
+from .transcribe.speakers import SpeakerChanges
 from .transcribe.whisper_engine import WhisperEngine
 from .translate.engine import Translation, Translator
 
@@ -95,11 +96,12 @@ def main() -> int:
     whisper_engine.library_folder = FOLDER / LIBRARY
     updates.tidy(folder / "updates")
     path = config.config_file()
+    new_user = not path.exists()
     settings = config.load(path)
     if not pairing.is_code(settings.pairing_code):
         settings.pairing_code = pairing.new_code()
         config.save(settings, path)
-    engine, translator = WhisperEngine(MODELS), Translator(FOLDER)
+    engine, translator, speakers = WhisperEngine(MODELS), Translator(FOLDER), SpeakerChanges(FOLDER / catalog.SPEAKERS)
     overlay = SubtitleWindow(settings)
     app.setQuitOnLastWindowClosed(True)
     marker = folder / "volumes.json"
@@ -113,22 +115,30 @@ def main() -> int:
         translate = Translation(translator, s.translate_to, s.show_original) if s.translate_to else None
         if not translate:
             translator.free()
+        tv = speakers if s.tv_captions else None
         if s.mode == "live":
-            return LiveSession(engine, language, translate=translate)
+            return LiveSession(engine, language, translate=translate, tv=tv)
         if s.mode == "browser":
-            return BrowserSession(engine, language, s.pairing_code, translate=translate)
+            return BrowserSession(engine, language, s.pairing_code, translate=translate, wait=s.wait_for_subtitles, tv=tv)
         if s.mode == "mirror":
-            return MirrorSession(engine, language, app_name(window.exe), window, s.delay, marker, picture_later=s.picture_later, translate=translate)
+            return MirrorSession(engine, language, app_name(window.exe), window, s.delay, marker, picture_later=s.picture_later, translate=translate, tv=tv)
         exe = s.app
-        return DelayedSession(engine, language, app_name(exe), lambda e: e.exe == exe, s.delay, marker, translate=translate)
+        return DelayedSession(engine, language, app_name(exe), lambda e: e.exe == exe, s.delay, marker, translate=translate, tv=tv)
+
+    def lacking(heard: str | None = None) -> list[str]:
+        """Models that the chosen settings need and that are not here."""
+        return [n for n in catalog.needed(settings, heard) if missing(FOLDER, [n])]
+
+    def needs() -> tuple[str, int]:
+        names = lacking()
+        return catalog.describe(names), sum(f.size - arrived(f) for f in missing(FOLDER, names))
 
     def ready(heard: str | None) -> bool:
-        """Asks for the models that the chosen settings need and that are not here."""
-        names = [n for n in catalog.needed(settings, heard) if missing(FOLDER, [n])]
-        if not names:
+        """Asks for what is lacking."""
+        if not (names := lacking(heard)):
             return True
-        what = ", and ".join(filter(None, (", ".join(catalog.WHAT[n] for n in names[:-1]), catalog.WHAT[names[-1]])))
-        return bool(DownloadDialog(missing(FOLDER, names), FOLDER, what=what, parent=control).exec())
+        above = QApplication.activeModalWidget() or control  # perhaps the guide
+        return bool(DownloadDialog(missing(FOLDER, names), FOLDER, what=catalog.describe(names), parent=above).exec())
 
     def apps() -> dict[str, bool]:
         """Asked every few seconds while nothing runs, so it also puts back volumes left over from a crash or a closed app."""
@@ -142,7 +152,8 @@ def main() -> int:
     apps()
     control = ControlWindow(settings, lambda: config.save(settings, path), overlay, new_session, apps, list_windows,
                             lambda: "with less precision, because the graphics card is short of memory" if engine.reduced else "",
-                            ready, lambda: engine.wanted, folder / "updates")
+                            ready, lambda: engine.wanted, folder / "updates", needs, ROOT / "extension",
+                            lambda status, screens: report.make(settings, FOLDER, folder / "logs", status, screens))
     control.show()
     log.info("started")
     if "--check" in sys.argv:
@@ -151,6 +162,8 @@ def main() -> int:
         except Exception:
             traceback.print_exc()
             return 1
+    elif new_user:
+        control.show_guide()
     code = app.exec()
     log.info("closed")
     if control.update_row.setup:

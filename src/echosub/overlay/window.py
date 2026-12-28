@@ -13,6 +13,7 @@ from ..subtitles.model import Cue
 
 HIDE_AFTER = 2000  # ms without text. A window that comes back shows its old picture for a moment, so it is emptied first and hidden later
 ORIGINAL = 0.65  # size of the original above its translation
+TV_EXAMPLE = Cue(-1, 0, 0, "- Are you coming with us?\n- Yes, in a minute.", "en")
 EXAMPLE = Cue(-1, 0, 0, "כך ייראו הכתוביות", "he", "This is what subtitles will look like")
 SAMPLE = [Cue(-2, 0, 0, "Drag me where you want subtitles", "en"), Cue(-1, 0, 0, "גררו אותי למקום הרצוי", "he")]
 FLAGS = (Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool
@@ -29,7 +30,7 @@ def layout_text(cue: Cue, font: QFont, width: float) -> tuple[QTextLayout, float
     option = QTextOption(Qt.AlignmentFlag.AlignHCenter)
     option.setTextDirection(Qt.LayoutDirection.RightToLeft if cue.language in RIGHT_TO_LEFT else Qt.LayoutDirection.LeftToRight)
     option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
-    layout = QTextLayout(cue.text, font)
+    layout = QTextLayout(cue.text.replace("\n", "\u2028"), font)
     layout.setTextOption(option)
     layout.beginLayout()
     height = widest = 0.0
@@ -109,7 +110,7 @@ class SubtitleWindow(QWidget):
             p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 10, 10)
         s, bottom = self._settings, float(self.height())
         p.setOpacity(s.opacity / 100)
-        example = SAMPLE if self._moving else [EXAMPLE] if self._preview else []
+        example = SAMPLE if self._moving else [TV_EXAMPLE if s.tv_captions else EXAMPLE] if self._preview else []
         small = QFont(self._font)
         small.setPointSizeF(self._font.pointSizeF() * ORIGINAL)
         for cue in reversed(self._lines or example):
@@ -120,6 +121,11 @@ class SubtitleWindow(QWidget):
     def _draw(self, p: QPainter, cue: Cue, font: QFont, bottom: float) -> float:
         """One cue in its box, standing on `bottom`. Returns where the next one above it stands."""
         s, size = self._settings, font.pointSizeF()
+        if s.tv_captions:  # its lines must not wrap, so letters that are too large for the window get smaller
+            _, widest, _ = layout_text(cue, font, 1e6)
+            if widest > (room := (self.width() - size) * 0.99):
+                font = QFont(font)
+                font.setPointSizeF(size := size * room / widest)
         side, edge = size * 0.5, max(1.0, size / 16)
         layout, width, height = layout_text(cue, font, self.width() - 2 * side)
         top = bottom - height

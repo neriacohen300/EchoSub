@@ -5,11 +5,10 @@ from dataclasses import replace
 from pathlib import Path
 
 from ..languages import RIGHT_TO_LEFT
-from .cues import split
+from .cues import LINE, split
 from .model import Cue
 from .store import LINGER, SHORTEST
 
-LINE = 42  # letters; longer subtitles get two lines
 LEAST = 0.1  # s
 RIGHT_TO_LEFT_MARK = "\u200f"
 
@@ -43,9 +42,15 @@ def _directed(line: str, language: str) -> str:
     return RIGHT_TO_LEFT_MARK + line if language in RIGHT_TO_LEFT and first == "L" else line
 
 
+def one_line(c: Cue) -> str:
+    return c.text.replace("\n", " ")
+
+
 def _lines(c: Cue) -> list[str]:
     if c.original:
-        return [c.original, _directed(c.text, c.language)]
+        return [c.original, _directed(one_line(c), c.language)]
+    if "\n" in c.text:
+        return [_directed(line, c.language) for line in c.text.split("\n")]
     return [_directed(line, c.language) for line in split(c.text, 2 if len(c.text) > LINE else 1, c.language) if line]
 
 
@@ -59,7 +64,7 @@ def vtt(cues: list[Cue]) -> str:
 
 
 def txt(cues: list[Cue]) -> str:
-    return "".join(f"[{short_stamp(c.start)}] " + (f"{c.original}\n    " if c.original else "") + f"{c.text}\n" for c in tidy(cues))
+    return "".join(f"[{short_stamp(c.start)}] " + (f"{c.original}\n    " if c.original else "") + f"{one_line(c)}\n" for c in tidy(cues))
 
 
 FORMATS = {".srt": srt, ".vtt": vtt, ".txt": txt}

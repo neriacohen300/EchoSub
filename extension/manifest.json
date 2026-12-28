@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "EchoSub",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Gives EchoSub on this PC the sound YouTube has already loaded, so subtitles are ready in time.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAkqByVNIQSqbZcsUa9hwFWYpyjhAMb3h1+GHRm/rTXsV3MSSX+xAWwTyXCCh9JviLwzjl2ix6u9evqmrHUAxoWnWqvSos7GpdWsuDDQ2ssx71kMIWNwKBoHkfrBN3ZRp9yAuZHemCdWAUmiIGl1I6XJBA+/585s4QiTTNebB7QVpnIBU4Am+lNpcBzktU7QzMUJDhRbauml3yH5gUzoBQ2+2je/yrB/vdtHFvCbUN32p7vjSyIJwppdTLfc5VhiOhMUOh+lt1VtmKyliPSJSNCWzU6cnmb3H4Ij6pEjzsMeYovVI3JBN0mqcC8IjdaDw6oHuRxvSWii3pCrjAJqsFtwIDAQAB",
   "permissions": ["storage"],

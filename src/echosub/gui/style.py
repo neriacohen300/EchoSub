@@ -20,6 +20,11 @@ QLabel#status { font-size: 11pt; font-weight: 600; }
 QLabel#status[failed="true"] { color: #ff9b9b; }
 QLabel#note { color: #a9afba; }
 QSlider { min-height: 24px; }
+QRadioButton { font-weight: 600; spacing: 8px; }
+QRadioButton::indicator { width: 14px; height: 14px; border-radius: 8px; border: 1px solid #a9afba; background: #2a2d35; }
+QRadioButton::indicator:hover, QRadioButton::indicator:focus { border-color: #7aa7ff; }
+QRadioButton::indicator:checked { width: 6px; height: 6px; border: 5px solid #7aa7ff; background: #1b1d22; }
+QRadioButton:focus { color: #cfe0ff; }
 """
 
 

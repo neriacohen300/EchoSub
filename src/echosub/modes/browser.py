@@ -21,6 +21,7 @@ from ..subtitles.transcript import Source
 from ..transcribe import SPEECH_RATE as RATE
 from ..transcribe.engine import Engine, EngineError
 from ..transcribe.language import LanguageTracker
+from ..transcribe.speakers import SpeakerChanges, Turns
 from ..transcribe.streaming import StreamingTranscriber
 from ..transcribe.vad import find_speech
 from .live import heard
@@ -34,10 +35,14 @@ LEAST = 1.0  # s of new sound worth a pass while more is still to come
 BACK = 0.5  # s before the position where transcription begins, to catch the first word
 URGENT = 1.5  # s before a word is heard, its best text so far is used
 HURRY = 5.0  # s, the same in the first pass at the playhead: waiting for a second pass would leave the first words without text
+HURRY_SLOW = 10.0  # s, the same with a slow engine, whose second pass comes late
 BEHIND = 60.0  # s of played sound kept in memory
 STALE = 3.0  # s without news after which the position is no longer trusted
 GONE = 6.0  # s without news after which the page counts as closed
 VIDEOS = 4  # kept in memory
+ENOUGH = 2.0  # s of finished subtitles with which a waiting video goes on
+LONGEST_WAIT = 12.0  # s; then it goes on without
+SKIPPED = 1.0  # s; a larger jump of the position is a skip
 
 ids = itertools.count()
 
@@ -51,17 +56,45 @@ class PlayerState:
     rate: float
     playing: bool
     at: float
-    duration: float | None = None
+    duration: float | None = None  # None: a live stream
+    held: bool = False  # it would play, but waits because we asked it to
+    exempt: bool = False  # an advertisement or a preview, which never waits
 
     def now(self, clock: float) -> float:
         return self.time + (self.rate * min(max(0.0, clock - self.at), STALE) if self.playing else 0.0)
 
 
+class Waiting:
+    """Decides when the video of one page waits for its first subtitles: at the start, and after a skip to where none are ready."""
+
+    def __init__(self):
+        self._last: PlayerState | None = None
+        self._open = True  # may still wait at this start
+        self._since: float | None = None  # when it began to wait
+
+    def __call__(self, state: PlayerState, ready: float | None, need: float, clock: float) -> bool:
+        """`ready`: seconds of finished subtitles from the position on; None if we cannot make any at the moment."""
+        last, self._last = self._last, state
+        if last is None or state.source != last.source or abs(state.time - last.time - (last.rate * (state.at - last.at) if last.playing else 0)) > SKIPPED:
+            self._open, self._since = True, None
+        elif last.held and not state.held:
+            self._open = False  # it goes on, perhaps because the user pressed play
+        if state.exempt or state.duration is None:
+            self._open = False
+        if not self._open or ready is None or not (state.playing or state.held):
+            return False
+        if self._since is None:
+            self._since = clock
+        self._open = ready < min(need, state.duration - state.time - 0.5) and clock - self._since < LONGEST_WAIT
+        return self._open
+
+
 class Video:
     """The sound of one video, and its cues so far. `step` belongs to one thread; the rest may be called from any."""
 
-    def __init__(self, engine: Engine, language: str | None, speech=find_speech, translate=None):
-        self._translate = translate
+    def __init__(self, engine: Engine, language: str | None, speech=find_speech, translate=None, tv: SpeakerChanges | None = None):
+        self._translate, self._tv = translate, tv
+        self._turns: Turns | None = None  # of the stream
         self.audio, self.cues = MediaAudio(), CueStore()
         self._engine, self._speech = engine, speech
         self.language = LanguageTracker(language)
@@ -71,27 +104,35 @@ class Video:
         self._replaced = False  # another sound track or quality was chosen
         self._covered = Spans()  # transcribed, or being transcribed
         self._stream: StreamingTranscriber | None = None
-        self._builder = make_builder(translate)
+        self._builder = make_builder(translate, tv=2 * (tv is not None))
         self._took = 0.0  # s the last pass took
         self._sure = 0  # position up to which the stream's words are final
+        self._pending: tuple[int, int] | None = None  # what the stream has heard but not finished
 
     def receive(self, piece: dict) -> None:
         data = base64.b64decode(piece["data"])
         buffer, part = int(piece["buffer"]), int(piece["part"])
         number, decoder = self._parts.get(buffer, (None, None))
+        other = False  # another track or quality
         if piece["init"]:
-            if self._inits.get(buffer, data) != data:
-                with self._lock:
-                    self._replaced = True
+            other = self._inits.get(buffer, data) != data
             self._inits[buffer] = data
         if number != part:
             if decoder:
                 decoder.close()
-            decoder = PartDecoder(str(piece["mime"]), float(piece["offset"]), self.audio)
+                if other:
+                    decoder.join()  # or its last sound could come after the new one
+            decoder = PartDecoder(str(piece["mime"]), float(piece["offset"]), self.audio, self._replace_from if other else None)
             self._parts[buffer] = (part, decoder)
             if not piece["init"] and buffer in self._inits:
                 decoder.feed(self._header(self._inits[buffer]))
         decoder.feed(data)
+
+    def _replace_from(self, position: int) -> None:
+        """Another track begins here. What is loaded of the old one further on will be replaced too, so it must not be transcribed meanwhile."""
+        self.audio.forget(position, 1 << 62)
+        with self._lock:
+            self._replaced = True
 
     @staticmethod
     def _header(init: bytes) -> bytes:
@@ -111,6 +152,23 @@ class Video:
         with self._lock:
             return max(0.0, (self._covered.first_outside(int(now * RATE)) / RATE) - now)
 
+    def ready(self, now: float) -> float:
+        """Seconds from `now` on whose subtitles are finished."""
+        position = int(now * RATE)
+        with self._lock:
+            start = self._covered.next_start(position)
+            if self._covered.holding(position) is None and start is not None and start - position < BACK * RATE:
+                position = start  # the sound of a video may begin a little after its picture
+            end = self._covered.first_outside(position)
+            if self._pending and self._pending[0] <= end and position < self._pending[1]:
+                end = self._pending[0]
+        return max(0.0, end / RATE - now)
+
+    @property
+    def enough(self) -> float:
+        """Seconds of finished subtitles with which playback will not catch up with us."""
+        return max(ENOUGH, 1.2 * self._took)
+
     def step(self, now: float, rate: float = 1.0, duration: float | None = None) -> bool:
         """One pass of the model for what is needed next. False if there is nothing to do yet."""
         with self._lock:
@@ -118,20 +176,12 @@ class Video:
         if replaced:
             self._start_over(now)
         have, position = self.audio.spans(), max(0, int((now - BACK) * RATE))
-        with self._lock:
-            want = self._covered.first_outside(position)
+        want = self._wanted(have, position)
+        if want is None:
+            return False
         if self._stream and want != self._stream.end:
             self._abandon()
-            with self._lock:
-                want = self._covered.first_outside(position)
-        if not have.holding(want):  # not loaded: perhaps something further on is
-            later = have.next_start(want)
-            if later is None:
-                return False
-            with self._lock:
-                want = self._covered.first_outside(later)
-            if self._stream:
-                self._abandon()
+            want = self._wanted(have, position)
         held = have.holding(want)
         if not held or want > (now + AHEAD) * RATE:
             return False
@@ -150,26 +200,43 @@ class Video:
             return False
         urgent = URGENT
         if not self._stream:
-            urgent = HURRY if want < (now + 1) * RATE else URGENT
-            self._stream, self._builder, self._sure = StreamingTranscriber(self._engine, self._speech, self.language, want), make_builder(self._translate, ids), want
+            hurry = HURRY_SLOW if getattr(self._engine, "slow", False) else HURRY
+            urgent = hurry if want < (now + 1) * RATE else URGENT
+            self._stream, self._builder, self._sure = StreamingTranscriber(self._engine, self._speech, self.language, want), make_builder(self._translate, ids, tv=2 * (self._tv is not None)), want
+            self._began, self._turns = want, Turns(self._tv, lambda first, count: self.audio.read(first, first + count)) if self._tv else None
         self._stream.add(self.audio.read(want, want + length))
         with self._lock:
             self._covered.add(want, want + length)
+            self._pending = (self._pending[0] if self._pending else want, want + length)
         began = time.perf_counter()
         words = self._stream.step(now + max(urgent, 2 * self._took) * rate, final)  # the next words come after two passes
         self._took = time.perf_counter() - began
         if words:
             self._sure = max(self._sure, int(words[-1].end * RATE))
+            if self._turns:
+                words = self._turns.mark(words, self._began, want + length)
             self.cues.put(self._builder.add(words, now), now)
+        with self._lock:
+            self._pending = None if final else (self._stream.settled, want + length)
         if final:
             self._stream = None
         self.audio.forget(0, int((now - BEHIND) * RATE))
         return True
 
+    def _wanted(self, have: Spans, position: int) -> int | None:
+        """Where to transcribe next: at `position`, or after what is done there, or if that is not loaded, further on. None: no sound."""
+        with self._lock:
+            want = self._covered.first_outside(position)
+            if not have.holding(want):
+                later = have.next_start(want)
+                return None if later is None else self._covered.first_outside(later)
+            return want
+
     def _abandon(self) -> None:
         """The user went elsewhere: words that were not final yet are not covered."""
         with self._lock:
             self._covered.remove(self._sure, self._stream.end)
+            self._pending = None
         self._stream = None
 
     def _start_over(self, now: float) -> None:
@@ -177,14 +244,17 @@ class Video:
         self._stream = None
         with self._lock:
             self._covered.remove(int(now * RATE), 1 << 62)
+            self._pending = None
         self.cues.remove_from(now)
 
 
 class BrowserSession:
     """One run from Start to Stop."""
 
-    def __init__(self, engine: Engine, language: str | None, code: str, port: int = PORT, speech=find_speech, translate=None):
-        self._translate = translate
+    def __init__(self, engine: Engine, language: str | None, code: str, port: int = PORT, speech=find_speech, translate=None, wait=True, tv=None):
+        """`wait`: a video waits until its first subtitles are ready. `tv`: a SpeakerChanges, for captions in the way of television."""
+        self._translate, self._wait, self._tv = translate, wait, tv
+        self._waiting: dict[str, Waiting] = {}  # by page
         self._engine, self._language, self._code, self._port, self._speech = engine, language, code, port, speech
         self._lock = threading.Lock()
         self._pages: dict[str, tuple[PlayerState, float, float]] = {}  # with the time of the last news, and since when it plays or not
@@ -206,28 +276,35 @@ class BrowserSession:
         self._thread.join()
 
     def receive(self, message: dict) -> dict:
-        """A message of the extension. The answer says which piece of sound is wanted next."""
+        """A message of the extension. The answer says which piece of sound is wanted next, and whether the video should wait."""
         page, first, s = str(message["page"]), int(message["from"]), message["state"]
         state = PlayerState(int(s["source"]), float(s["time"]), float(s["rate"]), bool(s["playing"]), float(s["at"]),
-                            None if s["duration"] is None else float(s["duration"]))
+                            None if s["duration"] is None else float(s["duration"]),
+                            bool(s.get("held")), bool(s.get("exempt")))
         with self._lock:
             news = time.monotonic()
             before = self._pages.get(page)
-            self._pages[page] = (state, news, before[2] if before and before[0].playing == state.playing else news)
+            self._pages[page] = (state, news, before[2] if before and (before[0].playing or before[0].held) == (state.playing or state.held) else news)
             expected = self._next.get(page, 0)
             for number, piece in enumerate(message["pieces"], first):
                 if number >= expected:
                     self._video(page, int(piece["source"])).receive(piece)
                     expected = number + 1
             self._next[page] = expected
-            return {"next": expected}
+            waiting = self._waiting.setdefault(page, Waiting())
+        return {"next": expected, "hold": self._wait and self._should_wait(waiting, state)}
+
+    def _should_wait(self, waiting: Waiting, state: PlayerState) -> bool:
+        video, watched = self.current()
+        able = video is not None and watched is state and self._loaded and not self.failed
+        return waiting(state, video.ready(state.now(time.time())) if able else None, video.enough * state.rate if able else 0.0, time.monotonic())
 
     def refused(self) -> None:
         self._refused = time.monotonic()
 
     def _video(self, page: str, source: int) -> Video:
         key = (page, source)
-        video = self.videos.pop(key, None) or Video(self._engine, self._language, self._speech, self._translate)
+        video = self.videos.pop(key, None) or Video(self._engine, self._language, self._speech, self._translate, self._tv)
         self.videos[key] = video
         while len(self.videos) > VIDEOS:
             self.videos.pop(next(iter(self.videos))).close()
@@ -236,7 +313,7 @@ class BrowserSession:
     def current(self) -> tuple[Video | None, PlayerState | None]:
         """The video being watched: the page that plays, or else the last one that did. Of several, the one that began last, so that it does not alternate."""
         with self._lock:
-            fresh = [(s.playing, since, page, s) for page, (s, news, since) in self._pages.items() if time.monotonic() - news < GONE]
+            fresh = [(s.playing or s.held, since, page, s) for page, (s, news, since) in self._pages.items() if time.monotonic() - news < GONE]
             if not fresh:
                 return None, None
             _, _, page, state = max(fresh, key=lambda x: x[:3])
