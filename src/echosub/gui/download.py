@@ -3,6 +3,7 @@
 import logging
 import threading
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout
@@ -20,7 +21,8 @@ def size(count: float) -> str:
 class DownloadDialog(QDialog):
     """`exec()` is true once every file is there. Nothing is contacted before the user presses Download."""
 
-    def __init__(self, files: list[File], folder: Path, get=fetch, what: str = "its speech models", parent=None):
+    def __init__(self, files: list[File], folder: Path, get=fetch, what: str = "its speech models", parent=None,
+                 text: str = "", go: str = "Download"):
         super().__init__(parent)
         self._files, self._get = files, get
         self._total, self._done = sum(f.size for f in files), sum(map(arrived, files))
@@ -31,14 +33,16 @@ class DownloadDialog(QDialog):
         self.setPalette(dark_palette())
         self.setStyleSheet(STYLE)
         left = self._total - self._done
-        self.text = QLabel(f"EchoSub needs {what}. This is downloaded once: {size(left)} from huggingface.co."
+        hosts = " and ".join(dict.fromkeys(urlsplit(f.url).hostname for f in files))
+        self.text = QLabel(text or f"EchoSub needs {what}. This is downloaded once: {size(left)} from {hosts}."
                            "\n\nAfter that, EchoSub works without the internet, and what you listen to never leaves this PC.", wordWrap=True)
         self.place = QLabel(f"They are saved in {folder}", objectName="note", wordWrap=True)
+        self.place.setVisible(not text)
         self.bar = QProgressBar(maximum=1000)
         self.bar.hide()
         self.status = QLabel(wordWrap=True, objectName="status")
         self.status.hide()
-        self.go = QPushButton("Download", objectName="start", default=True)
+        self.go = QPushButton(go, objectName="start", default=True)
         self.go.clicked.connect(self._begin)
         self.cancel = QPushButton("Not now")
         self.cancel.clicked.connect(self.reject)

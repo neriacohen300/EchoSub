@@ -1,15 +1,18 @@
 """Start-up, wiring and shutdown."""
 
+import ctypes
 import logging
 import logging.handlers
 import os
 import sys
+import traceback
 from pathlib import Path
 
-from PySide6.QtCore import QLockFile
+from PySide6.QtCore import QLockFile, QTimer
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from . import catalog, config
+from . import catalog, config, updates
 from .audio import app_volume
 from .bridge import pairing
 from .gui.control import ControlWindow, app_name
@@ -20,19 +23,33 @@ from .modes.live import LiveSession
 from .modes.mirror import MirrorSession
 from .modes.windows import Window, list_windows
 from .overlay.window import SubtitleWindow
-from .transcribe.download import missing
+from .transcribe import whisper_engine
+from .transcribe.download import LIBRARY, missing
 from .transcribe.whisper_engine import WhisperEngine
 from .translate.engine import Translation, Translator
 
 log = logging.getLogger(__name__)
 
+APP_ID = "EchoSub"  # also in installer/echosub.iss
 ROOT = Path(__file__).resolve().parents[2]
-FOLDER = ROOT / "models"
+
+
+def models_folder() -> Path:
+    """Beside the program if there is such a folder. Otherwise with the user's data, so that updating the program does not remove gigabytes."""
+    own = ROOT / "models"
+    return own if own.is_dir() else data_path() / "models"
+
+
+def data_path() -> Path:
+    return Path(os.environ.get("ECHOSUB_DATA") or Path(os.environ["LOCALAPPDATA"]) / "EchoSub")
+
+
+FOLDER = models_folder()
 MODELS = {"en": FOLDER / "stock-turbo", "he": FOLDER / "ivrit-turbo"}
 
 
 def data_folder() -> Path:
-    folder = Path(os.environ.get("ECHOSUB_DATA") or Path(os.environ["LOCALAPPDATA"]) / "EchoSub")
+    folder = data_path()
     folder.mkdir(parents=True, exist_ok=True)
     return folder
 
@@ -46,8 +63,26 @@ def start_logging(folder: Path) -> None:
     sys.excepthook = lambda *error: log.critical("unexpected error", exc_info=error)
 
 
+def check(control: ControlWindow) -> None:
+    """For `--check`: loads every library, uses each once, and closes again. Needs no models. An error ends the program with code 1."""
+    import av
+    import numpy as np
+    import sentencepiece
+
+    from .audio.devices import list_outputs
+    from .modes.picture import HELPER
+    from .transcribe.vad import find_speech
+
+    find_speech(np.zeros(16000, np.float32))
+    print("libraries work:", av.__version__, sentencepiece.__version__, "| card:", catalog.has_graphics_card(), "| outputs:", len(list_outputs()),
+          "| window helper:", HELPER.is_file(), "| models in:", FOLDER, flush=True)
+    QTimer.singleShot(0, control.close)  # only once the event loop runs, or nothing would end it
+
+
 def main() -> int:
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)  # its own entry in the taskbar, not Python's
     app = QApplication(sys.argv[:1])
+    app.setWindowIcon(QIcon(str(Path(__file__).parent / "gui/echosub.ico")))
     app.setApplicationName("EchoSub")
     app.setStyle("Fusion")
     folder = data_folder()
@@ -56,6 +91,9 @@ def main() -> int:
     if not lock.tryLock(100):  # a second copy would load the models twice and fill the graphics card
         QMessageBox.information(None, "EchoSub", "EchoSub is already running.")
         return 1
+    ctypes.windll.kernel32.CreateMutexW(None, False, APP_ID)  # tells the installer that EchoSub is running; Windows removes it at the end
+    whisper_engine.library_folder = FOLDER / LIBRARY
+    updates.tidy(folder / "updates")
     path = config.config_file()
     settings = config.load(path)
     if not pairing.is_code(settings.pairing_code):
@@ -103,9 +141,17 @@ def main() -> int:
     apps()
     control = ControlWindow(settings, lambda: config.save(settings, path), overlay, new_session, apps, list_windows,
                             lambda: "with less precision, because the graphics card is short of memory" if engine.reduced else "",
-                            ready, lambda: engine.wanted)
+                            ready, lambda: engine.wanted, folder / "updates")
     control.show()
     log.info("started")
+    if "--check" in sys.argv:
+        try:
+            check(control)
+        except Exception:
+            traceback.print_exc()
+            return 1
     code = app.exec()
     log.info("closed")
+    if control.update_row.setup:
+        updates.install(control.update_row.setup)
     return code

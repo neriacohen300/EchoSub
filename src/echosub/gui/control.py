@@ -3,6 +3,7 @@
 import logging
 import threading
 from collections.abc import Callable
+from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QGuiApplication
@@ -15,12 +16,16 @@ from ..config import Settings
 from ..languages import FIRST, NAMES, TARGETS
 from ..modes.windows import Window
 from ..overlay.window import SubtitleWindow
+from ..subtitles.transcript import Transcript
 from .design import DesignDialog
 from .style import STYLE, dark_palette
+from .transcript import TranscriptWindow
+from .update import UpdateRow
 
 log = logging.getLogger(__name__)
 
 REFRESH_MS = 33
+TRANSCRIPT_MS = 500
 APPS_MS = 2000  # between looks at which apps have sound
 DEVICES = (("Automatic", "auto"), ("Graphics card (NVIDIA)", "cuda"), ("Processor", "cpu"))
 GENERAL = (("Automatic", "auto"), ("Whisper large-v3, full size, slower", "whisper-large"), ("Whisper large-v3 turbo", "stock-turbo"),
@@ -72,7 +77,7 @@ class ControlWindow(QWidget):
     """`new_session(settings, window)` makes an object with start, stop, lines, status and failed, such as LiveSession. `apps()` gives the
     program file names of apps with sound, and whether each is playing. `windows()` gives the windows to choose from. `remark()` is added to the
     status while running. `ready(heard)` sees to it that the models are here, and is false if the user does not want to download them; `wanted()` is the
-    language heard for which a running session had none.
+    language heard for which a running session had none. `updates` is the folder for a new version.
 
     Sessions are stopped on a helper thread, because a running transcription pass has to finish first.
     """
@@ -80,7 +85,7 @@ class ControlWindow(QWidget):
     def __init__(self, settings: Settings, save: Callable[[], None], overlay: SubtitleWindow, new_session: Callable,
                  apps: Callable[[], dict[str, bool]] = dict, windows: Callable[[], list[Window]] = list,
                  remark: Callable[[], str] = str, ready: Callable[[str | None], bool] = lambda heard: True,
-                 wanted: Callable[[], str | None] = lambda: None):
+                 wanted: Callable[[], str | None] = lambda: None, updates: Path = Path()):
         super().__init__()
         self._settings, self._save, self._overlay, self._new_session = settings, save, overlay, new_session
         self._apps, self._windows, self._remark = apps, windows, remark
@@ -88,6 +93,9 @@ class ControlWindow(QWidget):
         self._stopping: threading.Thread | None = None
         self._start_again = self._asking = False
         self._ready, self._wanted, self._heard = ready, wanted, None
+        self.transcript = Transcript()
+        self._recorded, self._recorded_mode = None, ""  # the latest session, also after it was stopped
+        self.transcript_window = TranscriptWindow(self.transcript)
         self.setWindowTitle("EchoSub (alpha)")
         self.setPalette(dark_palette())
         self.setStyleSheet(STYLE)
@@ -139,6 +147,9 @@ class ControlWindow(QWidget):
         self.design.clicked.connect(lambda: DesignDialog(settings, save, overlay, self).open())
         self.move_button = QPushButton("Move subtitles", checkable=True)
         self.move_button.toggled.connect(self._move_toggled)
+        self.transcript_button = QPushButton("Transcript")
+        self.transcript_button.clicked.connect(self._show_transcript)
+        self.update_row = UpdateRow(updates, self.close, lambda: bool(self.transcript.recordings))
         rows = (("&Mode", self.mode), ("&App", self.app), ("&Window", self.window_box), ("&Delay", self.delay), ("&Picture", self.shift), ("&Code", self.code),
                 ("&Language", self.language), ("&Translate to", self.target), ("", self.both), ("&Run on", self.device), ("Speech m&odel", self.model),
                 ("&Hebrew model", self.hebrew))
@@ -162,9 +173,11 @@ class ControlWindow(QWidget):
         looks.addWidget(self.design)
         looks.addWidget(self.move_button)
         grid.addLayout(looks, len(rows) + 2, 0, 1, 2)
-        grid.addWidget(self.note, len(rows) + 3, 0, 1, 2)
+        grid.addWidget(self.transcript_button, len(rows) + 3, 0, 1, 2)
+        grid.addWidget(self.note, len(rows) + 4, 0, 1, 2)
         grid.setColumnStretch(1, 1)
-        grid.setRowStretch(len(rows) + 4, 1)
+        grid.setRowStretch(len(rows) + 5, 1)
+        grid.addWidget(self.update_row, len(rows) + 6, 0, 1, 2)
         self.setMinimumWidth(360)
         self.look_for_apps()
         self._show_mode()
@@ -176,20 +189,37 @@ class ControlWindow(QWidget):
         self._apps_timer = QTimer(self, interval=APPS_MS)
         self._apps_timer.timeout.connect(self.look_for_apps)
         self._apps_timer.start()
+        self._transcript_timer = QTimer(self, interval=TRANSCRIPT_MS)
+        self._transcript_timer.timeout.connect(self.keep_transcript)
+        self._transcript_timer.start()
 
     def _start_or_stop(self) -> None:
         self._stop() if self._session else self._begin()
 
-    def _begin(self) -> None:
+    def _begin(self, goes_on: bool = False) -> None:
         self._asking = True  # a dialog may be open now, while the timers go on
         try:
             if not self._ready(self._heard):
                 return
         finally:
             self._asking = False
+        self.keep_transcript()  # the last words of the session before
+        self.transcript.begin(goes_on and self._settings.mode == self._recorded_mode)
         self._session = self._new_session(self._settings, self._chosen_window())
+        self._recorded, self._recorded_mode = self._session, self._settings.mode
         self._session.start()
         self.refresh()
+
+    def keep_transcript(self) -> None:
+        """Also after Stop, because the last words come while a session ends."""
+        if self._recorded:
+            self.transcript.update(self._recorded.sources())
+
+    def _show_transcript(self) -> None:
+        self.keep_transcript()
+        self.transcript_window.show()
+        self.transcript_window.raise_()
+        self.transcript_window.activateWindow()
 
     def _stop(self) -> None:
         session, self._session = self._session, None
@@ -330,7 +360,7 @@ class ControlWindow(QWidget):
             self._stopping = None
             if self._start_again:
                 self._start_again = False
-                self._begin()
+                self._begin(goes_on=True)
                 return
         session = self._session
         if session and session.failed and self._heard is None and (heard := self._wanted()):
@@ -355,7 +385,9 @@ class ControlWindow(QWidget):
     def closeEvent(self, event) -> None:
         self._timer.stop()
         self._apps_timer.stop()
+        self._transcript_timer.stop()
         self._start_again = False
+        self.transcript_window.close()
         self._overlay.hide()
         self.hide()
         if self._session:

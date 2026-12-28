@@ -77,7 +77,7 @@ wheels = [
 
 [[package]]
 name = "echosub"
-version = "0.1.0"
+version = "0.2.0"
 source = { virtual = "." }
 dependencies = [
     { name = "capture-system-or-process-audio", extra = ["numpy"] },

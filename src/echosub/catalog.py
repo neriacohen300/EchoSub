@@ -9,6 +9,7 @@ from functools import cache
 from pathlib import Path
 
 from .config import Settings
+from .transcribe.download import LIBRARY
 from .transcribe.whisper_engine import nvidia_folders
 from .translate.engine import MANY, PAIRS, model_for
 
@@ -20,21 +21,25 @@ WHAT = {"whisper-large": "the full-size speech model for about 100 languages", "
         "whisper-small": "the medium speech model for about 100 languages",
         "whisper-base": "the small speech model for about 100 languages", "ivrit-turbo": "the Hebrew speech model of ivrit.ai",
         "ivrit-large": "the full-size Hebrew speech model of ivrit.ai",
+        LIBRARY: "NVIDIA's library for the graphics card",
         "translate-he-en": "the Hebrew to English translator", "translate-en-he": "the English to Hebrew translator",
         "translate-100-large": "the translator for about 85 languages", "translate-100-small": "the small translator for about 85 languages"}
 
 
 @cache
 def has_graphics_card() -> bool:
-    """An NVIDIA card, with the library that is only installed on PCs that have one."""
+    """An NVIDIA card that CTranslate2 can use."""
     try:
         import ctranslate2
 
-        return ctranslate2.get_cuda_device_count() > 0 and (bool(nvidia_folders()) or any(
-            (Path(p) / "cublas64_12.dll").is_file() for p in os.environ.get("PATH", "").split(os.pathsep) if p))
+        return ctranslate2.get_cuda_device_count() > 0
     except Exception:
         log.exception("looking for a graphics card failed")
         return False
+
+
+def has_library() -> bool:
+    return bool(nvidia_folders()) or any((Path(p) / "cublas64_12.dll").is_file() for p in os.environ.get("PATH", "").split(os.pathsep) if p)
 
 
 def device(s: Settings) -> str:
@@ -70,9 +75,10 @@ def speech_models(s: Settings, folder: Path) -> dict[str, Path]:
 
 
 def needed(s: Settings, heard: str | None = None) -> list[str]:
-    """Models the next session needs. `heard`: a language that automatic detection has found."""
+    """Models, and perhaps the library, that the next session needs. `heard`: a language that automatic detection has found."""
     size, language, target = translation_quality(s), s.language, s.translate_to
-    names = [hebrew(s)] if language == "he" else [general(s)]
+    names = [LIBRARY] if device(s) == "cuda" and has_graphics_card() and not has_library() else []
+    names.append(hebrew(s) if language == "he" else general(s))
     if heard == "he":
         names.append(hebrew(s))
     if target:

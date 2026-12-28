@@ -16,6 +16,7 @@ from ..bridge.server import BridgeServer
 from ..subtitles.cues import make_builder
 from ..subtitles.model import Cue
 from ..subtitles.store import CueStore
+from ..subtitles.transcript import Source
 from ..transcribe import SPEECH_RATE as RATE
 from ..transcribe.engine import Engine, EngineError
 from ..transcribe.language import LanguageTracker
@@ -241,6 +242,11 @@ class BrowserSession:
         video, state = self.current()
         cue = video.cues.at(state.now(time.time())) if video else None
         return [cue] if cue and not self.failed else []
+
+    def sources(self) -> list[Source]:
+        """For the transcript. Times are those of the video."""
+        with self._lock:
+            return [Source("YouTube video", video.cues) for video in self.videos.values()]
 
     @property
     def failed(self) -> bool:

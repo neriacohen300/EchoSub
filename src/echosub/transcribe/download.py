@@ -1,4 +1,4 @@
-"""Fetches speech and translation models, after the user has agreed. Must not import Qt.
+"""Fetches speech and translation models, and NVIDIA's library, after the user has agreed. Must not import Qt.
 
 Plain urllib, because its certificate check uses the Windows certificate store. The usual library brings its own list, which fails on PCs
 whose virus scanner re-signs HTTPS. Fixed versions and checksums: what arrives is exactly what EchoSub was tested with.
@@ -11,6 +11,7 @@ import ssl
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -97,6 +98,12 @@ SOURCES = {  # folder: (repository and version, {file: (size, SHA-256)})
     }),
 }
 
+LIBRARY = "nvidia-library"  # cuBLAS, from NVIDIA's own package. Only these two files of it are used
+LIBRARY_URL = "https://files.pythonhosted.org/packages/20/e2/fc9a0e985249d873150276d5afb02e39a66817fedbf1a385724393e505ed/nvidia_cublas_cu12-12.9.2.10-py3-none-win_amd64.whl"
+LIBRARY_SIZE, LIBRARY_SHA256 = 553162896, "623f43027d40d44ceadf0043f002bd25cf353e8f13ce90b9a87057019f560661"
+LIBRARY_FILES = (("nvidia/cublas/bin/cublas64_12.dll", 102518272), ("nvidia/cublas/bin/cublasLt64_12.dll", 668673536),
+                 ("nvidia_cublas_cu12-12.9.2.10.dist-info/licenses/License.txt", 59262))
+
 
 class DownloadError(Exception):
     """The message is for the user."""
@@ -108,18 +115,28 @@ class File:
     url: str
     size: int
     sha256: str
+    unpack: tuple[tuple[str, int], ...] = ()  # files wanted from this archive, with their sizes; the archive itself is not kept
 
     @property
     def part(self) -> Path:
         """What has arrived so far; kept, so that a download can go on later."""
         return self.path.with_name(self.path.name + ".part")
 
+    def here(self) -> bool:
+        wanted = [(self.path.with_name(name.rsplit("/", 1)[1]), size) for name, size in self.unpack] or [(self.path, self.size)]
+        return all(path.is_file() and path.stat().st_size == size for path, size in wanted)
+
 
 def missing(folder: Path, names: Iterable[str], server: str = SERVER, sources=None) -> list[File]:
     """Files of the models `names` that are not there in full length. Checksums are compared after a download, not at every start."""
-    return [File(folder / name / file, f"{server}/{where}/{file}", size, checksum)
-            for name in names for where, files in [(sources or SOURCES)[name]] for file, (size, checksum) in files.items()
-            if not (folder / name / file).is_file() or (folder / name / file).stat().st_size != size]
+    files = []
+    for name in names:
+        if name == LIBRARY:
+            files.append(File(folder / name / "library.zip", LIBRARY_URL, LIBRARY_SIZE, LIBRARY_SHA256, LIBRARY_FILES))
+            continue
+        where, contents = (sources or SOURCES)[name]
+        files += (File(folder / name / file, f"{server}/{where}/{file}", size, checksum) for file, (size, checksum) in contents.items())
+    return [f for f in files if not f.here()]
 
 
 def arrived(file: File) -> int:
@@ -130,7 +147,7 @@ def fetch(files: list[File], progress: Callable[[int], None] = lambda done: None
     """Downloads `files`; `progress` gets the bytes that are here. False if stopped; calling it again goes on from there."""
     if not files:
         return True
-    needed = sum(f.size - arrived(f) for f in files)
+    needed = sum(f.size - arrived(f) + sum(size for _, size in f.unpack) for f in files)
     for f in files:
         f.path.parent.mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(files[0].path.parent).free < needed + SPARE:
@@ -183,8 +200,26 @@ def _fetch(file: File, progress: Callable[[int], None], stop: Callable[[], bool]
         file.part.unlink()
         log.error("%s does not have the expected checksum", file.path.name)
         raise DownloadError(f"{file.path.name} arrived damaged and was deleted. Please try again.")
-    file.part.replace(file.path)
+    if file.unpack:
+        _unpack(file)
+    else:
+        file.part.replace(file.path)
     return True
+
+
+def _unpack(file: File) -> None:
+    try:
+        with zipfile.ZipFile(file.part) as archive:
+            for name, _ in file.unpack:
+                target = file.path.with_name(name.rsplit("/", 1)[1])
+                temporary = target.with_name(target.name + ".new")
+                with archive.open(name) as packed, temporary.open("wb") as out:
+                    shutil.copyfileobj(packed, out, BLOCK)
+                temporary.replace(target)
+    except OSError as e:
+        log.error("unpacking failed: %s", e)
+        raise DownloadError("The download could not be unpacked. Check the free disk space and try again.") from e
+    file.part.unlink()
 
 
 def _receive(file: File, progress: Callable[[int], None], stop: Callable[[], bool]) -> bool:

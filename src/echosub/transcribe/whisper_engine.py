@@ -42,8 +42,13 @@ ADDED_LOG_PROBABILITY = -0.5
 ADDED_LAST_WORD = 0.12  # s
 
 
+library_folder: Path | None = None  # where EchoSub puts NVIDIA's library if it was not installed with the others
+
+
 def nvidia_folders() -> list[Path]:
-    return [f for packages in site.getsitepackages() if (f := Path(packages) / "nvidia/cublas/bin").is_dir()]
+    """Folders with NVIDIA's library."""
+    folders = [Path(packages) / "nvidia/cublas/bin" for packages in site.getsitepackages()]
+    return [f for f in (*folders, library_folder) if f and (f / "cublasLt64_12.dll").is_file()]
 
 
 def _add_nvidia_folders() -> None:

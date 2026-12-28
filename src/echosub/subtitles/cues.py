@@ -137,11 +137,13 @@ class LiveCaptions:
 
     def __init__(self, lines: int = 2, translate=None):
         self._builder, self._count = make_builder(translate, max_chars=42), lines
+        self.store = CueStore()  # everything, for the transcript
         self._lock = threading.Lock()
         self._shown: dict[int, tuple[Cue, float]] = {}  # with the time each last changed
 
     def add(self, words: list[Word], now: float) -> None:
         cues = self._builder.add(words)  # one thread adds; translating takes a moment, and `lines` must not wait for it
+        self.store.put(cues)
         with self._lock:
             for cue in cues:
                 before = self._shown.pop(cue.id, None)

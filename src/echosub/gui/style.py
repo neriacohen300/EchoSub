@@ -2,9 +2,11 @@
 
 from PySide6.QtGui import QColor, QPalette
 
+MUTED = QColor("#a9afba")
 STYLE = """
 QWidget { font-family: "Segoe UI"; font-size: 10pt; }
 QComboBox, QAbstractSpinBox, QLineEdit { min-height: 30px; }
+QTextEdit { font-size: 11pt; border: 1px solid #434854; border-radius: 6px; }
 QPushButton { background: #2a2d35; border: 1px solid #434854; border-radius: 6px; padding: 6px 10px; }
 QPushButton:hover { background: #343842; }
 QPushButton:focus { border-color: #7aa7ff; }

@@ -1,4 +1,4 @@
-# On a version tag: builds the delayed window helper and attaches a ready folder to a draft release.
+# On a version tag: builds the installer, tries it, and attaches it to a draft release.
 name: release
 on:
   push:
@@ -13,19 +13,24 @@ jobs:
       - uses: actions/checkout@v7
       - run: cargo build --release --locked
         working-directory: mirror
-      - name: Pack
+      - run: python -m pip install uv==0.13.10
+      - run: python installer/build.py
+      - name: Install, start and remove it
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          git archive --format=zip --prefix=EchoSub/ -o code.zip HEAD
-          Expand-Archive code.zip pack
-          Remove-Item -Recurse -Force pack/EchoSub/.github, pack/EchoSub/.gitignore, pack/EchoSub/.gitattributes
-          New-Item -ItemType Directory -Force pack/EchoSub/mirror/target/release
-          Copy-Item mirror/target/release/echosub_mirror.exe pack/EchoSub/mirror/target/release/
-          Compress-Archive -Path pack/EchoSub -DestinationPath EchoSub.zip
+          function Run($file, $arguments) {
+            $p = Start-Process $file $arguments -Wait -PassThru -NoNewWindow
+            if ($p.ExitCode) { throw "$file ended with $($p.ExitCode)" }
+          }
+          $app = "$env:LOCALAPPDATA\Programs\EchoSub"
+          $silent = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+          Run (Get-Item dist/*-setup.exe).FullName $silent
+          Run "$app\python\python.exe" "-I `"$app\EchoSub.pyw`" --check"
+          Run "$app\unins000.exe" $silent
       - uses: actions/upload-artifact@v7
-        with: { name: EchoSub, path: EchoSub.zip }
+        with: { name: EchoSub, path: dist/*-setup.exe }
       - if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
-        run: gh release create "${{ github.ref_name }}" EchoSub.zip --draft --prerelease --title "EchoSub ${{ github.ref_name }}"
+        run: gh release create "${{ github.ref_name }}" (Get-Item dist/*-setup.exe).FullName --draft --prerelease --title "EchoSub ${{ github.ref_name }}"
         env: { GH_TOKEN: "${{ github.token }}" }

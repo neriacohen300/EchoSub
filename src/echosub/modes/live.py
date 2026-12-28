@@ -8,6 +8,7 @@ from ..audio.timeline import Timeline
 from ..languages import name
 from ..subtitles.cues import LiveCaptions
 from ..subtitles.model import Cue
+from ..subtitles.transcript import Source
 from ..transcribe.engine import Engine
 from ..transcribe.worker import State, TranscriptionWorker
 
@@ -39,6 +40,10 @@ class LiveSession:
 
     def lines(self) -> list[Cue]:
         return self._captions.lines(time.perf_counter())
+
+    def sources(self) -> list[Source]:
+        """For the transcript."""
+        return [Source("Live", self._captions.store, lambda: self._timeline.clock_at(0))]
 
     @property
     def failed(self) -> bool:

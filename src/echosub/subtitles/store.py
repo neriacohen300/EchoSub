@@ -18,10 +18,12 @@ class CueStore:
         self._keys: list[tuple[float, int]] = []
         self._known: dict[int, tuple[float, int]] = {}
         self.on_time = self.late = self.missed = 0
+        self.version = 0  # changes with every change
 
     def put(self, cues: list[Cue], now: float | None = None) -> None:
         """Add new cues, or replace those with the same id. `now` is the playback time, used only to count late ones."""
         with self._lock:
+            self.version += bool(cues)
             for cue in cues:
                 key = (cue.start, cue.id)
                 old = self._known.get(cue.id)
@@ -61,6 +63,7 @@ class CueStore:
     def remove_from(self, time: float) -> None:
         """Drop the cues that start at `time` or later."""
         with self._lock:
+            self.version += 1
             i = bisect_left(self._keys, (time, -1))
             for cue in self._cues[i:]:
                 del self._known[cue.id]

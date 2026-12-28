@@ -17,6 +17,7 @@ from ..audio.playback import DelayedPlayer
 from ..audio.timeline import Timeline
 from ..subtitles.cues import LATENCY, TimedCaptions
 from ..subtitles.model import Cue
+from ..subtitles.transcript import Source
 from ..transcribe.engine import Engine
 from ..transcribe.worker import State, TranscriptionWorker
 from .live import heard
@@ -64,6 +65,10 @@ class DelayedSession:
             left = None if begin is None else begin + self._delay - time.perf_counter()
             return [Cue(-1, 0, 0, f"EchoSub: starting in {max(1, round(left))} s", "en")] if left is not None else []
         return self.captions.lines()
+
+    def sources(self) -> list[Source]:
+        """For the transcript."""
+        return [Source(self._name, self.captions.store, lambda: self.timeline.clock_at(0))]
 
     def _before(self) -> None:
         """Runs before the app's volume is changed. For modes that delay more than the sound."""

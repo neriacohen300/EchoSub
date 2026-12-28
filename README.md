@@ -14,12 +14,18 @@ Subtitles and translation for whatever plays on your Windows PC. Everything runs
 
 You need Windows 11 and about 3 to 12 GB of free space, depending on the models you choose. Windows 10 may work but was never tried. macOS and Linux are not supported.
 
-1. Download `EchoSub.zip` from [Releases](https://github.com/neriacohen300/EchoSub/releases) and unpack it to a folder of your own, not `Program Files`.
-2. Double-click `EchoSub.cmd`. The first time, it sets itself up: Python and the libraries go into the project's own folder. If the free program
-   [uv](https://docs.astral.sh/uv/) is missing, it asks before installing it.
-3. Press **Start**. EchoSub asks before it downloads a speech or translation model, and only gets those your settings need.
+1. Download `EchoSub-…-setup.exe` from [Releases](https://github.com/neriacohen300/EchoSub/releases) and open it. Windows may warn, because the program is not
+   signed: choose **More info**, then **Run anyway**. It installs for your account only and needs no administrator rights.
+2. Open EchoSub from the Start menu and press **Start**. EchoSub asks before it downloads a speech or translation model, and only gets those your settings
+   need. With an NVIDIA card it also asks for NVIDIA's cuBLAS library (0.6 GB, under NVIDIA's own licence).
 
-By hand: `uv sync --python 3.11 --extra nvidia` (leave out `--extra nvidia` without an NVIDIA card).
+To update, press **Check for updates** in EchoSub. It asks github.com only then, never by itself.
+
+Models, settings and logs are in `%LOCALAPPDATA%\EchoSub` and `%APPDATA%\EchoSub`. To remove EchoSub, use **Installed apps** in the Windows settings; it asks
+whether to delete those too. If you used the ZIP of version 0.1.0, you can move its `models` folder to `%LOCALAPPDATA%\EchoSub`, so nothing is downloaded again.
+
+**From source:** double-click `EchoSub.cmd`. It sets up Python and the libraries in this folder with [uv](https://docs.astral.sh/uv/), and asks first if uv is
+missing. The delayed window also needs `cargo build --release` in `mirror`. `python installer/build.py` makes the installer.
 
 ### Which PC
 
@@ -60,7 +66,7 @@ Windows cannot delay another program's video, so EchoSub says plainly when subti
 ### YouTube with subtitles on time
 
 1. In Brave or Chrome, open `brave://extensions` or `chrome://extensions` and turn on **Developer mode**.
-2. Choose **Load unpacked** and pick the `extension` folder of this project.
+2. Choose **Load unpacked** and pick the `extension` folder of EchoSub: `%LOCALAPPDATA%\Programs\EchoSub\extension`, or the one in the source.
 3. In EchoSub, choose the mode **YouTube, subtitles on time** and press **Start**.
 4. Click the EchoSub icon in the browser (it may be behind the puzzle-piece button), type the **Code** shown in EchoSub and press **Save**.
    This is needed only once.
@@ -79,10 +85,15 @@ This mode needs a small helper program. It is included in the folders under **Re
 Choose a language under **Translate to**. Hebrew to English and English to Hebrew have models of their own and are clearly better than the rest,
 which one general model does. Translations are made sentence by sentence, can be wrong, and are not suited to anything important.
 
+## Transcript
+
+Press **Transcript** to see everything that was said, with times. **Save as…** writes SRT or VTT subtitles, or plain text. For YouTube the times are those of
+the video, so the file fits it. Each press of **Start** begins a new recording.
+
 ## Privacy
 
-Sound is kept in memory only and never leaves your PC. Nothing you hear is written to a file or a log. The internet is used only for the downloads you
-agree to.
+Sound is kept in memory only and never leaves your PC. What was said is written to a file only if you save the transcript, and never to a log. The internet is used only for the downloads you
+agree to, and to ask github.com for a new version when you press **Check for updates**.
 
 ## Credits
 
@@ -107,4 +118,5 @@ EchoSub is free software under the [GNU General Public License, version 3](LICEN
 version, you must pass on the source code under the same licence. There is no warranty.
 
 Additional permission under section 7 of that licence: you may combine EchoSub with NVIDIA's CUDA libraries (such as cuBLAS) and distribute the
-result, although those libraries are not free software. They are not part of this project; the setup downloads them only on PCs with an NVIDIA card.
+result, although those libraries are not free software. They are not part of this project; EchoSub downloads cuBLAS
+only on PCs with an NVIDIA card. The installer contains cuDNN, as part of CTranslate2, and other programs listed in `THIRD-PARTY.txt`.
