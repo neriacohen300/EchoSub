@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 
 from ..languages import SENTENCE_END, WITHOUT_SPACES, join
-from .clock import PlaybackClock
+from .clock import PlaybackClock, Steady
 from .model import Cue, Word
 from .store import CueStore
 
@@ -118,6 +118,7 @@ class TimedCaptions:
         # A translated group may be longer: it stops growing when it comes on screen anyway, and fragments translate badly.
         longest = 10.0 if translate else longest_cue(delay, latency)
         self._builder, self._clock, self.store = make_builder(translate, max_seconds=longest), clock, CueStore()
+        self._steady = Steady()
 
     def add(self, words: list[Word]) -> None:
         now = self._clock.now()
@@ -125,7 +126,7 @@ class TimedCaptions:
 
     def lines(self) -> list[Cue]:
         now = self._clock.now()
-        cue = None if now is None else self.store.at(now)
+        cue = None if now is None else self.store.at(self._steady(now))
         return [cue] if cue else []
 
 

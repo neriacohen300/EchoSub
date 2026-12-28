@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from ..bridge import PORT
 from ..bridge.media import MediaAudio, PartDecoder, Spans
 from ..bridge.server import BridgeServer
+from ..subtitles.clock import Steady
 from ..subtitles.cues import make_builder
 from ..subtitles.model import Cue
 from ..subtitles.store import CueStore
@@ -186,7 +187,8 @@ class BrowserSession:
         self._translate = translate
         self._engine, self._language, self._code, self._port, self._speech = engine, language, code, port, speech
         self._lock = threading.Lock()
-        self._pages: dict[str, tuple[PlayerState, float]] = {}  # with the time of the last news
+        self._pages: dict[str, tuple[PlayerState, float, float]] = {}  # with the time of the last news, and since when it plays or not
+        self._steady = Steady()
         self._next: dict[str, int] = {}
         self._refused = -GONE  # when the extension last came without the right code
         self.videos: dict[tuple[str, int], Video] = {}  # most recently used last
@@ -209,7 +211,9 @@ class BrowserSession:
         state = PlayerState(int(s["source"]), float(s["time"]), float(s["rate"]), bool(s["playing"]), float(s["at"]),
                             None if s["duration"] is None else float(s["duration"]))
         with self._lock:
-            self._pages[page] = (state, time.monotonic())
+            news = time.monotonic()
+            before = self._pages.get(page)
+            self._pages[page] = (state, news, before[2] if before and before[0].playing == state.playing else news)
             expected = self._next.get(page, 0)
             for number, piece in enumerate(message["pieces"], first):
                 if number >= expected:
@@ -230,17 +234,19 @@ class BrowserSession:
         return video
 
     def current(self) -> tuple[Video | None, PlayerState | None]:
-        """The video being watched: the page that plays, or else the one with the latest news."""
+        """The video being watched: the page that plays, or else the last one that did. Of several, the one that began last, so that it does not alternate."""
         with self._lock:
-            fresh = [(s.playing, news, page, s) for page, (s, news) in self._pages.items() if time.monotonic() - news < GONE]
+            fresh = [(s.playing, since, page, s) for page, (s, news, since) in self._pages.items() if time.monotonic() - news < GONE]
             if not fresh:
                 return None, None
-            _, _, page, state = max(fresh, key=lambda x: x[:2])
+            _, _, page, state = max(fresh, key=lambda x: x[:3])
             return self.videos.get((page, state.source)), state
 
     def lines(self) -> list[Cue]:
         video, state = self.current()
-        cue = video.cues.at(state.now(time.time())) if video else None
+        if not video:
+            return []
+        cue = video.cues.at(self._steady(state.now(time.time()), video))
         return [cue] if cue and not self.failed else []
 
     def sources(self) -> list[Source]:

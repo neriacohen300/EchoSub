@@ -3,7 +3,7 @@
 import unicodedata
 from dataclasses import replace
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QTextLayout, QTextOption
 from PySide6.QtWidgets import QWidget
 
@@ -11,6 +11,7 @@ from ..config import Settings
 from ..languages import RIGHT_TO_LEFT
 from ..subtitles.model import Cue
 
+HIDE_AFTER = 2000  # ms without text. A window that comes back shows its old picture for a moment, so it is emptied first and hidden later
 ORIGINAL = 0.65  # size of the original above its translation
 EXAMPLE = Cue(-1, 0, 0, "כך ייראו הכתוביות", "he", "This is what subtitles will look like")
 SAMPLE = [Cue(-2, 0, 0, "Drag me where you want subtitles", "en"), Cue(-1, 0, 0, "גררו אותי למקום הרצוי", "he")]
@@ -52,6 +53,8 @@ class SubtitleWindow(QWidget):
         self._settings, self._lines, self._moving = settings, [], False
         self._preview = False
         self._grabbed: QPoint | None = None
+        self._hide_timer = QTimer(self, interval=HIDE_AFTER, singleShot=True)
+        self._hide_timer.timeout.connect(self.hide)
         self.place()
 
     def place(self) -> None:
@@ -89,11 +92,13 @@ class SubtitleWindow(QWidget):
 
     def _show_or_hide(self) -> None:
         wanted = bool(self._lines) or self._moving or self._preview
-        if wanted and not self.isVisible():
-            self.show()
-            self.raise_()
-        elif not wanted and self.isVisible():
-            self.hide()
+        if wanted:
+            self._hide_timer.stop()
+            if not self.isVisible():
+                self.show()
+                self.raise_()
+        elif self.isVisible() and not self._hide_timer.isActive():
+            self._hide_timer.start()
 
     def paintEvent(self, _event) -> None:
         p = QPainter(self)

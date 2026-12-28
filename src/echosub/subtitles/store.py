@@ -7,6 +7,7 @@ from .model import Cue
 
 SHORTEST = 1.2  # s a cue stays up if nothing follows, so a single word can be read
 LINGER = 0.3  # s a cue stays up after its last word if nothing follows
+BRIDGE = 1.0  # s; a shorter pause before the next cue is not left empty, because vanishing for a moment looks like flicker
 
 
 class CueStore:
@@ -54,7 +55,10 @@ class CueStore:
             if i < 0:
                 return None
             cue = self._cues[i]
-            return cue if time < max(cue.end + LINGER, cue.start + SHORTEST) else None
+            until = max(cue.end + LINGER, cue.start + SHORTEST)
+            if i + 1 < len(self._cues) and self._cues[i + 1].start < until + BRIDGE:
+                return cue
+            return cue if time < until else None
 
     def all(self) -> list[Cue]:
         with self._lock:
