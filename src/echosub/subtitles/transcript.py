@@ -3,9 +3,11 @@
 Sessions come and go; their cues stay here. One press of Start makes one recording, also if a setting is changed while it runs.
 """
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from pathlib import Path
 
 from .model import Cue
 from .store import CueStore
@@ -19,6 +21,7 @@ class Source:
     title: str
     cues: CueStore
     zero: Callable[[], float | None] | None = None
+    file: Path | None = None  # that the subtitles belong to
 
 
 @dataclass
@@ -26,6 +29,7 @@ class Recording:
     title: str
     zero: float | None
     began: datetime = field(default_factory=datetime.now)
+    file: Path | None = None
     _stores: list[tuple[CueStore, float, set[int]]] = field(default_factory=list)  # cues, s to add to their times, cues that were cleared
 
     @property
@@ -39,6 +43,12 @@ class Recording:
             shown = (c for c in store.all() if c.id not in cleared)
             out += (replace(c, start=c.start + later, end=c.end + later) for c in shown) if later else shown
         return out
+
+
+def dated_name(recording: Recording) -> str:
+    """For a file: without what Windows does not allow in names, and short enough for any folder."""
+    title = " ".join(re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", recording.title).split())[:80].strip(" .")
+    return f"EchoSub {recording.began:%Y-%m-%d %H.%M}" + (f" {title}" if title else "")
 
 
 class Transcript:
@@ -59,6 +69,10 @@ class Transcript:
     def update(self, sources: list[Source]) -> None:
         for s in sources:
             cleared = self._cleared.get(s.cues, set())
+            if s.zero is None:
+                for r in self.recordings:
+                    if any(store is s.cues for store, _, _ in r._stores):
+                        r.title = s.title  # that of a video becomes known a little later
             if s.cues in self._known or all(c.id in cleared for c in s.cues.all()):
                 continue
             zero = s.zero() if s.zero else None
@@ -66,7 +80,7 @@ class Transcript:
                 continue
             into = self._going if s.zero else None
             if into is None:
-                into = Recording(s.title, zero)
+                into = Recording(s.title, zero, file=s.file)
                 self.recordings.append(into)
                 if s.zero:
                     self._going = into

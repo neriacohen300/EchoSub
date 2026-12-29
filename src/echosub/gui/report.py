@@ -31,9 +31,11 @@ class ReportDialog(QDialog):
         self.setStyleSheet(STYLE)
         self.what = QPlainTextEdit(placeholderText="For example: subtitles stopped after some minutes of a YouTube video.", accessibleName="What went wrong",
                                    tabChangesFocus=True)
-        self.what.setFixedHeight(90)
+        self.what.setMinimumHeight(50)
+        self.what.setMaximumHeight(90)
         self.details = QPlainTextEdit("Collecting…", accessibleName="Technical details", tabChangesFocus=True, readOnly=True)
         self.details.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.details.setMinimumHeight(80)
         self.message = QLabel(objectName="note", wordWrap=True)
         self.copy = QPushButton("Copy", autoDefault=False)
         self.copy.clicked.connect(self._copy)
@@ -56,7 +58,8 @@ class ReportDialog(QDialog):
                                 "What you post on GitHub can be read by everyone, and needs a GitHub account.", objectName="note", wordWrap=True))
         layout.addWidget(self.message)
         layout.addLayout(buttons)
-        self.resize(660, 600)
+        room = self.screen().availableGeometry()
+        self.resize(min(660, room.width() - 40), min(600, room.height() - 60))  # its title bar and edges need room too
         self._ready(False)
         self._thread = threading.Thread(target=self._collect, name="report", daemon=True)
         self._thread.start()

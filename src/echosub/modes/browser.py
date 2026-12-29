@@ -6,8 +6,10 @@ The extension sends the loaded sound and the player's position. We transcribe fr
 import base64
 import itertools
 import logging
+import re
 import threading
 import time
+from collections import Counter
 from dataclasses import dataclass
 
 from ..bridge import PORT
@@ -46,6 +48,12 @@ LONGEST_WAIT = 12.0  # s; then it goes on without
 SKIPPED = 1.0  # s; a larger jump of the position is a skip
 
 ids = itertools.count()
+
+
+def video_title(page: str) -> str:
+    """The title of the page without what YouTube adds: "(3) Name - YouTube"."""
+    title = re.sub(r"^\(\d+\+?\)\s+|\s+- YouTube$", "", " ".join(page.split())[:300])
+    return "" if title == "YouTube" else title
 
 
 @dataclass
@@ -97,6 +105,7 @@ class Video:
         self._translate, self._tv = translate, tv
         self._turns: Turns | None = None  # of the stream
         self.audio, self.cues = MediaAudio(), CueStore()
+        self.titles: Counter[str] = Counter()  # how often each was seen: around a change of video, the page shows the wrong one for a moment
         self._engine, self._speech = engine, speech
         self.language = LanguageTracker(language)
         self._parts: dict[int, tuple[int, PartDecoder]] = {}  # by SourceBuffer: number of the part, decoder
@@ -109,6 +118,10 @@ class Video:
         self._took = 0.0  # s the last pass took
         self._sure = 0  # position up to which the stream's words are final
         self._pending: tuple[int, int] | None = None  # what the stream has heard but not finished
+
+    @property
+    def title(self) -> str:
+        return self.titles.most_common(1)[0][0] if self.titles else "YouTube video"
 
     def receive(self, piece: dict) -> None:
         data = base64.b64decode(piece["data"])
@@ -293,6 +306,9 @@ class BrowserSession:
                     self._video(page, int(piece["source"])).receive(piece)
                     expected = number + 1
             self._next[page] = expected
+            title, watched = video_title(str(message.get("title") or "")), self.videos.get((page, state.source))
+            if title and watched and not state.exempt:
+                watched.titles[title] += 1
             waiting = self._waiting.setdefault(page, Waiting())
         return {"next": expected, "hold": self._wait and self._should_wait(waiting, state)}
 
@@ -348,7 +364,7 @@ class BrowserSession:
     def sources(self) -> list[Source]:
         """For the transcript. Times are those of the video."""
         with self._lock:
-            return [Source("YouTube video", video.cues) for video in self.videos.values()]
+            return [Source(video.title, video.cues) for video in self.videos.values()]
 
     @property
     def failed(self) -> bool:

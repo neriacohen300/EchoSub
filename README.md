@@ -130,9 +130,13 @@ runs on the processor.
 Open **Transcript** to see everything that was said, with times. **Save as…** writes SRT or VTT subtitles, or plain text. For YouTube the times are those of
 the video, so the file fits it. Each press of **Start** begins a new recording.
 
+**Search** finds words in it (Ctrl+F). **Subtitles for files…** makes subtitles for video or sound files without playing them; **Save beside files** puts them in the folder of each file, where most players find them.
+You can also drop the files on the window. **Save every transcript**, under
+**Settings**, writes each one to the folder `EchoSub` in your documents.
+
 ## Privacy
 
-Sound is kept in memory only and never leaves your PC. What was said is written to a file only if you save the transcript, and never to a log. The internet is used only for the downloads you
+Sound is kept in memory only and never leaves your PC. What was said is written to a file only if you save the transcript or turn on **Save every transcript**, and never to a log. The internet is used only for the downloads you
 agree to, and to ask github.com for a new version when you press **Check for updates**.
 
 **Report a problem** shows technical details: your hardware, changed settings and the latest messages of the log. It leaves out what was said, the names you typed, your code

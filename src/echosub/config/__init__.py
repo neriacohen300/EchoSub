@@ -29,6 +29,7 @@ class Settings:
     delay: float = 10.0  # s
     picture_later: float = 0.0  # s; the user's own correction of a delayed window's picture against its sound
     wait_for_subtitles: bool = True  # a YouTube video waits until its first subtitles are ready
+    save_transcripts: bool = False  # by itself, in the folder EchoSub in the user's documents
     pairing_code: str = ""  # typed once into the browser extension; made at the first start
     key_start: str = "Ctrl+Shift+F9"  # starts or stops, also while another program is in front; empty: no key
     key_hide: str = "Ctrl+Shift+F10"  # hides or shows the subtitles

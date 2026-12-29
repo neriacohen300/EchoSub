@@ -23,6 +23,7 @@ from .gui.style import use_dark
 from .hotkeys import Hotkeys
 from .modes.browser import BrowserSession
 from .modes.delayed import DelayedSession
+from .modes.file import FileSession
 from .modes.live import LiveSession
 from .modes.mirror import MirrorSession
 from .modes.windows import Window, list_windows
@@ -110,7 +111,8 @@ def main() -> int:
     app.setQuitOnLastWindowClosed(True)
     marker = folder / "volumes.json"
 
-    def new_session(s: config.Settings, window: Window | None):
+    def prepared(s: config.Settings):
+        """The language, translation and speaker model of a new session, after the engine was told what is wanted."""
         language = None if s.language == "auto" else s.language
         device = catalog.device(s)  # the session before has ended
         engine.use(device, catalog.speech_models(s, FOLDER), language)
@@ -119,7 +121,19 @@ def main() -> int:
         translate = Translation(translator, s.translate_to, s.show_original) if s.translate_to else None
         if not translate:
             translator.free()
-        tv = speakers if s.tv_captions else None
+        return language, translate, speakers if s.tv_captions else None
+
+    def new_file(s: config.Settings, file: Path):
+        language, translate, tv = prepared(s)
+        return FileSession(engine, language, file, translate=translate, tv=tv)
+
+    def rest() -> None:
+        """Nothing ran for a while. Other programs can use the memory better."""
+        engine.free()
+        translator.free()
+
+    def new_session(s: config.Settings, window: Window | None):
+        language, translate, tv = prepared(s)
         if s.mode == "live":
             return LiveSession(engine, language, LoopbackSource(s.output or None), translate=translate, tv=tv)
         if s.mode == "browser":
@@ -161,7 +175,7 @@ def main() -> int:
                             lambda: "with less precision, because the graphics card is short of memory" if engine.reduced else "",
                             ready, lambda: engine.wanted, folder / "updates", needs, ROOT / "extension",
                             lambda status, screens: report.make(settings, FOLDER, folder / "logs", status, screens),
-                            lambda: watcher.devices, hotkeys.use)
+                            lambda: watcher.devices, hotkeys.use, new_file, rest)
     control.show()
     log.info("started")
     if "--check" in sys.argv:

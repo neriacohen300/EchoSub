@@ -2,3 +2,4 @@
 
 PORT = 47823
 EXTENSION = "nejcfjnmmimpjfhidjfienmgjmapdljg"  # follows from the key in extension/manifest.json
+EXTENSIONS = (EXTENSION,)  # a store gives its copy another identity: add that here

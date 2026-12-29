@@ -28,7 +28,7 @@ STYLE = {
     "tr": "Günaydın. Nasılsınız? İyiyim, teşekkürler.", "ar": "صباح الخير. كيف حالك؟ بخير، شكرا.", "zh": "早上好。你好吗？我很好，谢谢。",
     "ja": "おはようございます。お元気ですか？はい、元気です。", "ko": "안녕하세요. 잘 지내세요? 네, 감사합니다.",
 }
-UNPUNCTUATED = 60  # letters of text without any sentence end or comma that count as the bad style
+UNPUNCTUATED = 40  # letters at the end of the context without any sentence end or comma that count as the bad style
 MAX_COMPRESSION = 2.4  # text that compresses better than this is Whisper repeating itself
 # Noise makes Whisper invent words. In the film test those had a mean word probability of at most 0.42 and a log
 # probability below -0.9; real dialogue had at least 0.65 and above -0.4.
@@ -97,7 +97,7 @@ CHOOSE_PROCESSOR = 'To go on without it, choose "Processor" under "Run on". That
 
 
 def prompt(context: str, language: str) -> str | None:
-    if len(context) >= UNPUNCTUATED and not any(c in context for c in (*SENTENCE_END, ",", "،", "，", "、")):
+    if len(context) >= UNPUNCTUATED and not any(c in context[-UNPUNCTUATED:] for c in (*SENTENCE_END, ",", "،", "，", "、")):
         context = ""
     return context or STYLE.get(language)
 
@@ -153,6 +153,13 @@ class WhisperEngine:
             if (device, models or self._paths) != (self.device, self._paths):
                 self.device, self._paths, self.reduced = device, models or self._paths, False
                 self._loaded.clear()  # gives the memory back
+
+    def free(self) -> None:
+        """Gives the memory back. The models load again when they are needed."""
+        with self._lock:
+            if self._loaded:
+                log.info("speech models left the memory")
+            self._loaded.clear()
 
     def prepare(self, language: str | None) -> None:
         """Load what a session needs. If the language is still open, the special models that are here are loaded too."""

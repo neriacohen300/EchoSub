@@ -6,12 +6,15 @@ import threading
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import EXTENSION, PORT
+from . import EXTENSIONS, PORT
 from .pairing import matches
 
 log = logging.getLogger(__name__)
 
 LARGEST = 8_000_000  # bytes in one message
+
+
+ORIGINS = {f"chrome-extension://{e}" for e in EXTENSIONS}
 
 
 class BridgeServer:
@@ -31,7 +34,7 @@ class BridgeServer:
 
             def do_POST(self):
                 size = int(self.headers.get("Content-Length") or 0)
-                if self.headers.get("Origin") != f"chrome-extension://{EXTENSION}" or self.path not in ("/media", "/pair") or not 0 < size <= LARGEST:
+                if self.headers.get("Origin") not in ORIGINS or self.path not in ("/media", "/pair") or not 0 < size <= LARGEST:
                     self.rfile.read(max(0, min(size, 65536)))  # or the sender may lose the answer
                     return self.send_error(403)
                 body = self.rfile.read(size)

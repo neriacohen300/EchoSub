@@ -1,11 +1,15 @@
 {
   "manifest_version": 3,
   "name": "EchoSub",
-  "version": "0.3.0",
-  "description": "Gives EchoSub on this PC the sound YouTube has already loaded, so subtitles are ready in time.",
+  "version": "0.5.0",
+  "description": "Sends the sound YouTube has loaded to the EchoSub program on your own PC, which shows subtitles on time. Needs EchoSub for Windows.",
+  "homepage_url": "https://github.com/neriacohen300/EchoSub",
+  "minimum_chrome_version": "111",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAkqByVNIQSqbZcsUa9hwFWYpyjhAMb3h1+GHRm/rTXsV3MSSX+xAWwTyXCCh9JviLwzjl2ix6u9evqmrHUAxoWnWqvSos7GpdWsuDDQ2ssx71kMIWNwKBoHkfrBN3ZRp9yAuZHemCdWAUmiIGl1I6XJBA+/585s4QiTTNebB7QVpnIBU4Am+lNpcBzktU7QzMUJDhRbauml3yH5gUzoBQ2+2je/yrB/vdtHFvCbUN32p7vjSyIJwppdTLfc5VhiOhMUOh+lt1VtmKyliPSJSNCWzU6cnmb3H4Ij6pEjzsMeYovVI3JBN0mqcC8IjdaDw6oHuRxvSWii3pCrjAJqsFtwIDAQAB",
   "permissions": ["storage"],
-  "action": { "default_popup": "popup.html", "default_title": "EchoSub" },
+  "action": { "default_popup": "popup.html", "default_title": "EchoSub",
+    "default_icon": { "16": "icons/16.png", "32": "icons/32.png" } },
   "host_permissions": [
     "http://127.0.0.1:47823/*"
   ],

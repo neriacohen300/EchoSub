@@ -38,7 +38,7 @@
         size += pieces[i].data.byteLength;
         batch.push({ ...pieces[i], data: text(pieces[i].data) });
       }
-      const reply = await chrome.runtime.sendMessage({ page: PAGE, state, from, pieces: wait ? [] : batch });
+      const reply = await chrome.runtime.sendMessage({ page: PAGE, state, title: document.title, from, pieces: wait ? [] : batch });
       if (reply && Number.isInteger(reply.next)) { sent = reply.next; wait = 0; again = reply.hold === true; } // the number EchoSub wants next; 0 after it was started
       else wait = 4; // EchoSub is not running or does not accept the code: only ask again now and then
     } catch { wait = 40; } // the extension was reloaded; this page needs a reload too

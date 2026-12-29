@@ -5,7 +5,7 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QStandardPaths, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
@@ -18,6 +18,7 @@ from ..languages import FIRST, NAMES, RIGHT_TO_LEFT, TARGETS
 from ..modes.measures import Measures
 from ..modes.windows import Window
 from ..overlay.window import SubtitleWindow
+from ..subtitles.keeper import Keeper
 from ..subtitles.transcript import Transcript
 from .design import DesignDialog
 from .guide import GuideDialog
@@ -43,6 +44,8 @@ KEY_NAMES = {"key_start": "Start or stop", "key_hide": "Hide or show subtitles",
 KEY_RULE = "Use an F key with Ctrl or Alt, or another key with two of Ctrl, Alt and Shift."
 KEY_HELP = "They also work while another program is in front. Click one and press the new keys. Delete removes it, Esc leaves it as it was."
 SIZE_STEP = 2  # points
+SAVE_EVERY = 30_000  # ms between two savings of a transcript that grows
+REST_AFTER = 10 * 60_000  # ms without a session after which the models leave the memory. Loading them again takes some seconds
 NOTES = {
     "live": "Subtitles appear about 2 to 3 seconds after the speech. The sound and the video are not delayed.",
     "browser": "Subtitles are made from sound the browser has already loaded, so they are on time. Needs the "
@@ -112,7 +115,8 @@ class ControlWindow(QWidget):
                  wanted: Callable[[], str | None] = lambda: None, updates: Path = Path(),
                  needs: Callable[[], tuple[str, int]] = lambda: ("", 0), extension: Path = Path(),
                  report: Callable[[str, str], str] = lambda status, screens: "", outputs: Callable[[], list[OutputDevice]] = list,
-                 use_keys: Callable[[dict[str, str]], set[str]] = lambda keys: set()):
+                 use_keys: Callable[[dict[str, str]], set[str]] = lambda keys: set(),
+                 new_file: Callable[[Settings, Path], object] | None = None, rest: Callable[[], None] = lambda: None):
         super().__init__()
         self._settings, self._save, self._overlay, self._new_session = settings, save, overlay, new_session
         self._apps, self._windows, self._remark = apps, windows, remark
@@ -126,6 +130,20 @@ class ControlWindow(QWidget):
         self.transcript = Transcript()
         self._recorded, self._recorded_mode = None, ""  # the latest session, also after it was stopped
         self.transcript_page = TranscriptPage(self.transcript)
+        self.keeper = Keeper(Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)) / "EchoSub")
+        self.save_all = Tick(checked=settings.save_transcripts)
+        self.save_all.toggled.connect(self._save_all_changed)
+        self._save_timer = QTimer(self, interval=SAVE_EVERY)
+        self._save_timer.timeout.connect(self.save_transcripts)
+        self._save_timer.start()
+        self._new_file, self._file = new_file, None  # the file of the session, if it is about one
+        self._queue: list[Path] = []  # files after this one
+        self._ready_files, self._bad_files = [], []
+        self.transcript_page.files_chosen.connect(self.open_files)
+        self.setAcceptDrops(True)
+        self.transcript_page.stop_file.connect(self._stop_files)
+        self._rest_timer = QTimer(self, interval=REST_AFTER, singleShot=True)
+        self._rest_timer.timeout.connect(lambda: threading.Thread(target=rest, name="rest", daemon=True).start())
         self.setWindowTitle("EchoSub (alpha)")
         self.setPalette(dark_palette())
         self.setStyleSheet(STYLE)
@@ -320,7 +338,8 @@ class ControlWindow(QWidget):
                 ("Speech", (self.hebrew_row, self.model_row, Row("&Run on", self.device),
                             Row("&Sound device for Live", self.output, "What Live listens to. The other uses take the sound of one app or of YouTube."), Row("&Names", self.names))),
                 ("Subtitles", (Row("Font, colors, background, size", self.design), Row("Position on the screen", self.move_button),
-                               Row("Show the &original with a translation", self.both))),
+                               Row("Show the &original with a translation", self.both),
+                               Row("Save every &transcript", self.save_all, "As SRT files in the folder EchoSub in your documents, while subtitles run and when you close EchoSub"))),
                 ("YouTube", (Row("&Wait for the first subtitles", self.wait, "A video stops for a moment at its start, or after you skip far, until its subtitles are ready.\n"
                                  "Pressing play goes on at once. Advertisements and live streams never wait."), Row("&Code for the extension", self.code))),
                 ("Shortcut keys", (Row(KEY_NAMES["key_start"], self.keys["key_start"]), Row(KEY_NAMES["key_hide"], self.keys["key_hide"]),
@@ -396,7 +415,45 @@ class ControlWindow(QWidget):
             self._save()
 
     def _start_or_stop(self) -> None:
-        self._stop() if self._session else self._begin()
+        if self._session:
+            self._queue.clear()
+            return self._stop()
+        self._file = None
+        self._begin()
+
+    def open_files(self, paths: list[Path]) -> None:
+        """Subtitles for files, one after the other. They appear in the transcript, each as a recording of its own."""
+        if paths and self._free_for_files():
+            self._ready_files, self._bad_files = [], []
+            self._file, *self._queue = paths
+            self._begin()
+
+    def _free_for_files(self) -> bool:
+        return self._new_file is not None and self._session is None and self._stopping is None and not self._asking and not self._queue
+
+    def _stop_files(self) -> None:
+        self._queue.clear()
+        if self._session and self._file:
+            self._stop()
+
+    def _files_done(self) -> str:
+        ready, bad = self._ready_files, self._bad_files
+        said = [] if not ready else [f"Subtitles for {ready[0]} are ready. Save them below."] if len(ready) == 1 else [f"Subtitles for {len(ready)} files are ready. Save them all beside the files, or one by one."]
+        return "\n".join(said + bad)
+
+    def dragEnterEvent(self, event) -> None:
+        if self._dropped(event) and self._free_for_files():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event) -> None:
+        files = self._dropped(event)
+        event.acceptProposedAction()
+        self.show_page("transcript")
+        QTimer.singleShot(0, self, lambda: self.open_files(files))  # a question about a download must not keep the other program waiting
+
+    @staticmethod
+    def _dropped(event) -> list[Path]:
+        return [p for u in event.mimeData().urls() if u.isLocalFile() and (p := Path(u.toLocalFile())).is_file()]
 
     def _begin(self, goes_on: bool = False) -> None:
         self._asking = True  # a dialog may be open now, while the timers go on
@@ -409,7 +466,8 @@ class ControlWindow(QWidget):
         if not goes_on:
             self._overlay.set_hidden(False)
         self.transcript.begin(goes_on and self._settings.mode == self._recorded_mode)
-        self._session = self._new_session(self._settings, self._chosen_window())
+        self._rest_timer.stop()
+        self._session = self._new_file(self._settings, self._file) if self._file else self._new_session(self._settings, self._chosen_window())
         self._recorded, self._recorded_mode = self._session, self._settings.mode
         self._session.start()
         self.refresh()
@@ -418,6 +476,20 @@ class ControlWindow(QWidget):
         """Also after Stop, because the last words come while a session ends."""
         if self._recorded:
             self.transcript.update(self._recorded.sources())
+
+    def save_transcripts(self, wait: bool = False) -> None:
+        if self._settings.save_transcripts:
+            self.keep_transcript()
+            self.keeper.save(self.transcript.recordings, wait)
+            self.transcript_page.explain(f"Transcripts could not be saved in {self.keeper.folder}: {self.keeper.failed}" if self.keeper.failed
+                                         else f"Saved by itself in {self.keeper.folder}")
+        else:
+            self.transcript_page.explain()
+
+    def _save_all_changed(self, on: bool) -> None:
+        self._settings.save_transcripts = on
+        self._save()
+        self.save_transcripts()
 
     def show_report(self) -> None:
         status, size = self.status.text(), screens()
@@ -492,7 +564,7 @@ class ControlWindow(QWidget):
 
     def _changed(self) -> None:
         self._save()
-        if self._session:  # a running session keeps its settings, so begin a new one
+        if self._session and not self._file:  # a running session keeps its settings, so begin a new one
             self._start_again = True
             self._stop()
 
@@ -574,6 +646,8 @@ class ControlWindow(QWidget):
 
     def _listens(self) -> str:
         mode = self._settings.mode
+        if self._session and self._file:
+            return self._file.name
         if mode == "browser":
             return "YouTube"
         if mode == "live":
@@ -658,15 +732,39 @@ class ControlWindow(QWidget):
     def refresh(self) -> None:
         if self._stopping and not self._stopping.is_alive():
             self._stopping = None
+            self._rest_timer.start()
+            self.save_transcripts()
             if self._start_again:
                 self._start_again = False
                 self._begin(goes_on=True)
+                return
+            if self._queue:
+                self._file = self._queue.pop(0)
+                self._begin()
                 return
         session = self._session
         if session and session.failed and self._heard is None and (heard := self._wanted()):
             self._heard, self._start_again = heard, True  # asks for the model of the language that was heard, then goes on
             self._stop()
             return
+        if self._file:
+            if session and (session.finished or session.failed):
+                if session.finished:
+                    self._ready_files.append(self._file.name)
+                else:
+                    self._bad_files.append(session.status())
+                self.keep_transcript()
+                self._file = None
+                self._stop()
+                self.transcript_page.show_progress(None, self._files_done())
+                return
+            if session:
+                self.transcript_page.show_progress(session.share, session.status() + (f". {len(self._queue)} more after it" if self._queue else ""))
+            elif not self._start_again and not self._asking:  # stopped by the user, or a download was not wanted
+                self._file = None
+                self._queue.clear()
+                self.transcript_page.show_progress(None, "Stopped. What was ready is below." if self.transcript.recordings else "")
+        self.transcript_page.from_file.setEnabled(self._free_for_files())
         lines = session.lines() if session else []
         self._overlay.set_lines(lines)
         self._show_last(lines)
@@ -690,6 +788,7 @@ class ControlWindow(QWidget):
         self._timer.stop()
         self._apps_timer.stop()
         self._transcript_timer.stop()
+        self._save_timer.stop()
         self._start_again = False
         for dialog in (self.guide, self.report):
             if dialog:
@@ -700,6 +799,7 @@ class ControlWindow(QWidget):
             self._stop_and_wait()
         elif self._stopping:
             self._stopping.join()
+        self.save_transcripts(wait=True)
         event.accept()
 
     def _stop_and_wait(self) -> None:
