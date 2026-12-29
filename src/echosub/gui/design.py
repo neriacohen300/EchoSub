@@ -36,6 +36,7 @@ class ColorButton(QPushButton):
     def show_color(self, color: str) -> None:
         self.color = color
         self.setText(f"\u200e{color.upper()}")  # the mark keeps # in front in a window from right to left
+        self.setAccessibleDescription(color.upper())  # screen readers say the name instead of the text
         ink = "#000000" if QColor(color).lightnessF() > 0.5 else "#ffffff"
         self.setStyleSheet(f"background: {color}; color: {ink};")
 
@@ -75,15 +76,17 @@ class DesignDialog(QDialog):
         self.box = ColorButton(tr("Box color"), s.box_color, lambda c: self._set("box_color", c))
         self.sliders: dict[str, QSlider] = {}
         grid = QGridLayout(self)
-        grid.setContentsMargins(16, 16, 16, 16)
-        grid.setVerticalSpacing(10)
+        grid.setContentsMargins(16, 12, 16, 12)
+        grid.setVerticalSpacing(7)  # with this it fits a 1366 x 768 screen at 150%
         grid.addLayout(self.presets, 0, 0, 1, 2)
         rows = [(tr("&Font"), self.font_box), (tr("&Size"), self.size_box), ("", self.bold), (tr("&Text color"), self.text), (tr("Letter &edge"), self.edge), (tr("&Box color"), self.box)]
         rows += [(text, self._slider(name)) for text, name in ((tr("B&ox opacity"), "box_opacity"), (tr("O&verall opacity"), "opacity"), (tr("&Width"), "width"))]
         for i, (text, widget) in enumerate(rows, 1):
             if text:
                 label = QLabel(text)
-                label.setBuddy(widget if not isinstance(widget, QWidget) or widget.focusPolicy() != Qt.FocusPolicy.NoFocus else widget.focusProxy())
+                control = widget.focusProxy() or widget  # a slider stands in a line with its number
+                label.setBuddy(control)
+                control.setAccessibleName(text.replace("&", ""))
                 grid.addWidget(label, i, 0)
             grid.addWidget(widget, i, 1)
         done = QPushButton(tr("Done"), objectName="start", default=True)
@@ -97,7 +100,6 @@ class DesignDialog(QDialog):
     def _slider(self, name: str) -> QWidget:
         low, high = LIMITS[name]
         slider, value, holder = QSlider(Qt.Orientation.Horizontal, minimum=low, maximum=high), QLabel(), QWidget()
-        slider.setAccessibleName(name.replace("_", " "))
         value.setMinimumWidth(44)
         value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         slider.valueChanged.connect(lambda v: (value.setText(f"{v} %"), self._set(name, v)))

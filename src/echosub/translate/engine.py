@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ..languages import NAMES, NOT_TRANSLATED, SENTENCE_END
 from ..texts import tr
-from ..transcribe.engine import EngineError
+from ..transcribe.engine import EngineError, SecondChance
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +41,7 @@ class Translator:
         self._loaded = {}
         self._known: OrderedDict[tuple[str, str, str], str] = OrderedDict()
         self._lock = threading.Lock()
+        self._try = SecondChance(self._loaded.clear)
 
     def use(self, device: str, quality: str) -> None:
         """Not while a session runs."""
@@ -109,17 +110,21 @@ class Translator:
 
     def _run(self, texts: list[str], source: str, target: str) -> list[str]:
         name = self._present(model_for(source, target, self.quality), source, target)
-        model, reader, writer, pair = self._open(name)
-        pieces, prefix = reader.encode(texts, out_type=str), None
-        if not pair:
-            s, t = (f"__{SAME_AS.get(code, code)}__" for code in (source, target))
-            pieces, prefix = [[s, *p, "</s>"] for p in pieces], [[t]] * len(texts)
-        try:
+
+        def work() -> list[str]:
+            model, reader, writer, pair = self._open(name)
+            pieces, prefix = reader.encode(texts, out_type=str), None
+            if not pair:
+                s, t = (f"__{SAME_AS.get(code, code)}__" for code in (source, target))
+                pieces, prefix = [[s, *p, "</s>"] for p in pieces], [[t]] * len(texts)
             results = model.translate_batch(pieces, target_prefix=prefix, beam_size=BEAM, max_decoding_length=LONGEST,
                                             no_repeat_ngram_size=4, max_batch_size=16)
+            return [writer.decode(r.hypotheses[0][0 if pair else 1 :]).strip() for r in results]
+
+        try:
+            return self._try(work)
         except RuntimeError as e:
             raise self._failed(e) from e
-        return [writer.decode(r.hypotheses[0][0 if pair else 1 :]).strip() for r in results]
 
 
 class Translation:

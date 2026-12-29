@@ -154,12 +154,16 @@ class KeyButton(QPushButton):
 
     def show_keys(self, keys: str) -> None:
         self.keys = keys
-        self.setText(keys or tr("No key"))
+        self._say(keys or tr("No key"))
+
+    def _say(self, text: str) -> None:
+        self.setText(text)
+        self.setAccessibleDescription(text)  # screen readers say the name instead of the text
 
     def _listen(self) -> None:
         if not self._listens:
             self._listens = True
-            self.setText(tr("Press the keys…"))
+            self._say(tr("Press the keys…"))
             self.setFocus()
             self.listening.emit(True)
 

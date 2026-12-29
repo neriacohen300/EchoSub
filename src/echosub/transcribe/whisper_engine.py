@@ -11,7 +11,8 @@ import numpy as np
 from ..languages import NAMES, SENTENCE_END, WITHOUT_SPACES
 from ..subtitles.model import Word
 from ..texts import tr
-from .engine import EngineError
+from . import SPEECH_RATE as RATE
+from .engine import EngineError, SecondChance
 
 log = logging.getLogger(__name__)
 
@@ -29,6 +30,9 @@ STYLE = {
     "tr": "Günaydın. Nasılsınız? İyiyim, teşekkürler.", "ar": "صباح الخير. كيف حالك؟ بخير، شكرا.", "zh": "早上好。你好吗？我很好，谢谢。",
     "ja": "おはようございます。お元気ですか？はい、元気です。", "ko": "안녕하세요. 잘 지내세요? 네, 감사합니다.",
 }
+# After such an example Whisper expects a new sentence. If the sound begins in the middle of one, it often left out everything up to the next, up to 3 s.
+# With silence in between it does so no more, and still writes punctuation (TD-033).
+SILENCE = 0.25  # s
 UNPUNCTUATED = 40  # letters at the end of the context without any sentence end or comma that count as the bad style
 MAX_COMPRESSION = 2.4  # text that compresses better than this is Whisper repeating itself
 # Noise makes Whisper invent words. In the film test those had a mean word probability of at most 0.42 and a log
@@ -129,6 +133,7 @@ class WhisperEngine:
         self._paths, self.device, self._beam = models, device, beam_size
         self._loaded = {}
         self._lock = threading.Lock()
+        self._try = SecondChance(self.free)
         self._language: str | None = None
         self.reduced = False  # a model runs with less precision because memory was short
         self.wanted: str | None = None  # language whose model was missing
@@ -214,14 +219,22 @@ class WhisperEngine:
         return self._memory_error() if out_of_memory(e) else EngineError(tr("{what} failed: {problem}", what=what, problem=e))
 
     def transcribe(self, audio: np.ndarray, language: str, context: str) -> list[Word]:
-        model = self.load(language)
-        try:
+        before = prompt(context, language)
+        added = SILENCE if before and before == STYLE.get(language) else 0.0
+        if added:
+            audio = np.concatenate((np.zeros(int(added * RATE), np.float32), audio))
+
+        def work() -> list:
+            model = self.load(language)
             segments, _ = model.transcribe(
                 audio, language=language, beam_size=self._beam, word_timestamps=True, temperature=0.0,
-                condition_on_previous_text=False, initial_prompt=prompt(context, language),
+                condition_on_previous_text=False, initial_prompt=before,
                 hotwords=fitting(self.names, model) or None,
             )
-            segments = list(until_sliver(segments))
+            return list(until_sliver(segments))  # the work happens while they are read
+
+        try:
+            segments = self._try(work)
         except RuntimeError as e:
             raise self._failed(tr("Transcription"), e) from e
         if segments and segments[-1].words and added_at_end(segments[-1]):
@@ -234,19 +247,19 @@ class WhisperEngine:
                 continue
             for w in s.words:
                 raw = w.word.translate(DIRECTION_MARKS | NOTES)
-                text = raw.strip()
+                text, start, end = raw.strip(), max(0.0, float(w.start) - added), max(0.0, float(w.end) - added)
                 if not text:
                     continue
                 if words and not raw.startswith(" ") and language not in WITHOUT_SPACES:  # "10" + ",000": one word
                     p = words[-1]
-                    words[-1] = Word(p.text + text, p.start, float(w.end), min(p.probability, float(w.probability)), language)
+                    words[-1] = Word(p.text + text, p.start, end, min(p.probability, float(w.probability)), language)
                 else:
-                    words.append(Word(text, float(w.start), float(w.end), float(w.probability), language))
+                    words.append(Word(text, start, end, float(w.probability), language))
         return words
 
     def detect(self, audio: np.ndarray) -> dict[str, float]:
         try:
-            _, _, every = self.load(DETECTOR).detect_language(audio)
+            _, _, every = self._try(lambda: self.load(DETECTOR).detect_language(audio))
         except RuntimeError as e:
             raise self._failed(tr("Language detection"), e) from e
         return {code: float(p) for code, p in every if code in NAMES}
