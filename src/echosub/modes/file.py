@@ -12,6 +12,7 @@ from ..subtitles.cues import make_builder
 from ..subtitles.model import Cue
 from ..subtitles.store import CueStore
 from ..subtitles.transcript import Source
+from ..texts import tr
 from ..transcribe import SPEECH_RATE as RATE
 from ..transcribe.engine import Engine, EngineError
 from ..transcribe.language import LanguageTracker
@@ -42,10 +43,10 @@ class SoundFile:
             self._file = av.open(str(path), metadata_errors="replace")
         except (av.FFmpegError, OSError) as e:
             log.warning("a file could not be opened: %s", type(e).__name__)
-            raise Unreadable(f"{path.name} could not be opened. It may be damaged, or not a video or sound file.") from e
+            raise Unreadable(tr("{name} could not be opened. It may be damaged, or not a video or sound file.", name=path.name)) from e
         if not self._file.streams.audio:
             self._file.close()
-            raise Unreadable(f"{path.name} has no sound.")
+            raise Unreadable(tr("{name} has no sound.", name=path.name))
         self._stream = self._file.streams.audio[0]
         self._zero = (self._file.start_time or 0) / av.time_base
         self.duration = self._file.duration / av.time_base if self._file.duration else None
@@ -135,11 +136,11 @@ class FileSession:
         if self._error:
             return self._error
         if not self._loaded:
-            return "Loading the speech models…"
+            return tr("Loading the speech models…")
         spoken = heard(self._language.current, self._translate)
         text = f"{self.path.name}: {self.share:.0%}" + (f", {spoken}" if spoken else "")
         if self.share > 0.03 and (left := (time.perf_counter() - self._began) * (1 / self.share - 1)) > 0:
-            text += f", about {left / 60:.0f} min left" if left > 90 else ", about a minute left" if left > 30 else ""
+            text += tr(", about {minutes:.0f} min left", minutes=left / 60) if left > 90 else tr(", about a minute left") if left > 30 else ""
         return text
 
     def _run(self) -> None:
@@ -157,7 +158,7 @@ class FileSession:
             log.warning("subtitles for a file stopped: %s", type(e).__name__)
         except Exception:
             log.exception("subtitles for a file stopped unexpectedly")
-            self._error = "Reading the file stopped because of an internal error. Details are in the log."
+            self._error = tr("Reading the file stopped because of an internal error. Details are in the log.")
         finally:
             if sound:
                 sound.close()

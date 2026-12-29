@@ -9,6 +9,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
 from .. import __version__, updates
+from ..texts import tr
 from ..transcribe.download import DownloadError
 from .download import DownloadDialog, size
 
@@ -24,9 +25,9 @@ class UpdateRow(QWidget):
         self._thread: threading.Thread | None = None
         self._result: updates.Update | str | None = None  # a newer version, what went wrong, or neither
         self.setup: Path | None = None
-        self.text = QLabel(f"Version {__version__}", objectName="note", wordWrap=True, openExternalLinks=True)
-        self.button = QPushButton("Check for updates")
-        self.button.setToolTip("Asks github.com for the newest version. EchoSub never does this by itself.")
+        self.text = QLabel(tr("Version {current}", current=__version__), objectName="note", wordWrap=True, openExternalLinks=True)
+        self.button = QPushButton(tr("Check for updates"))
+        self.button.setToolTip(tr("Asks github.com for the newest version. EchoSub never does this by itself."))
         self.button.clicked.connect(self._look)
         line = QHBoxLayout(self)
         line.setContentsMargins(0, 0, 0, 0)
@@ -37,7 +38,7 @@ class UpdateRow(QWidget):
 
     def _look(self) -> None:
         self.button.setEnabled(False)
-        self.text.setText("Asking GitHub…")
+        self.text.setText(tr("Asking GitHub…"))
         self._thread = threading.Thread(target=self._ask, name="updates", daemon=True)
         self._thread.start()
         self._timer.start()
@@ -49,7 +50,7 @@ class UpdateRow(QWidget):
             self._result = str(e)
         except Exception:
             log.exception("looking for updates failed")
-            self._result = "Looking for a new version failed. Details are in the log."
+            self._result = tr("Looking for a new version failed. Details are in the log.")
 
     def _poll(self) -> None:
         if self._thread.is_alive():
@@ -58,19 +59,18 @@ class UpdateRow(QWidget):
         self.button.setEnabled(True)
         found = self._result
         if found is None:
-            self.text.setText(f"Version {__version__} is the newest.")
+            self.text.setText(tr("Version {current} is the newest.", current=__version__))
         elif isinstance(found, str):
             self.text.setText(found)
         else:
-            self.text.setText(f'Version {found.version} is available. <a style="color:#7aa7ff" href="{updates.PAGE}">What is new</a>')
+            self.text.setText(tr("Version {version} is available.", version=found.version) + f' <a style="color:#7aa7ff" href="{updates.PAGE}">{tr("What is new")}</a>')
             if updates.installed():
                 self._offer(found)
 
     def _offer(self, found: updates.Update) -> None:
-        text = (f"EchoSub {found.version} is available. You have {__version__}. The download is {size(found.file.size)} from github.com."
-                "\n\nAfter it, EchoSub closes, installs the new version and opens again. Models and settings stay.")
+        text = (tr("EchoSub {version} is available. You have {current}. The download is {size} from github.com.\n\nAfter it, EchoSub closes, installs the new version and opens again. Models and settings stay.", version=found.version, current=__version__, size=size(found.file.size)))
         if self._unsaved():
-            text += "\n\nThe transcript is lost when EchoSub closes. To keep it, choose Not now and save it first."
-        if DownloadDialog([found.file], self._folder, text=text, go="Update now", parent=self.window()).exec():
+            text += tr("\n\nThe transcript is lost when EchoSub closes. To keep it, choose Not now and save it first.")
+        if DownloadDialog([found.file], self._folder, text=text, go=tr("Update now"), parent=self.window()).exec():
             self.setup = found.file.path
             self._close()

@@ -1,5 +1,7 @@
 """The spoken languages EchoSub knows, and how they are written. Must not import Qt."""
 
+from .texts import tr
+
 NAMES = {
     "af": "Afrikaans", "sq": "Albanian", "am": "Amharic", "ar": "Arabic", "hy": "Armenian", "as": "Assamese", "az": "Azerbaijani",
     "ba": "Bashkir", "eu": "Basque", "be": "Belarusian", "bn": "Bengali", "bs": "Bosnian", "br": "Breton", "bg": "Bulgarian",
@@ -16,6 +18,7 @@ NAMES = {
     "tl": "Tagalog", "tg": "Tajik", "ta": "Tamil", "tt": "Tatar", "te": "Telugu", "th": "Thai", "bo": "Tibetan", "tr": "Turkish",
     "tk": "Turkmen", "uk": "Ukrainian", "ur": "Urdu", "uz": "Uzbek", "vi": "Vietnamese", "cy": "Welsh", "yi": "Yiddish", "yo": "Yoruba",
 }
+NAMES = {code: tr(language) for code, language in NAMES.items()}
 FIRST = ("en", "he")  # at the top of lists
 RIGHT_TO_LEFT = {"ar", "fa", "he", "ps", "sd", "ur", "yi"}
 WITHOUT_SPACES = {"zh", "ja", "th", "lo", "my", "yue"}  # the speech model gives their words without spaces between them

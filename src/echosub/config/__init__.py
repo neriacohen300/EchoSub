@@ -2,19 +2,21 @@
 
 import json
 import logging
-import os
 import re
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
 from ..hotkeys import parse
 from ..languages import NAMES, TARGETS
+from ..texts import LANGUAGES as INTERFACE
+from ..places import config_file  # noqa: F401
 
 log = logging.getLogger(__name__)
 
 
 @dataclass
 class Settings:
+    interface: str = ""  # language of EchoSub itself, en or he; empty: that of Windows. Counts from the next start
     language: str = "auto"  # what is spoken: auto or a code of languages.NAMES
     translate_to: str = ""  # empty: subtitles show what was said
     show_original: bool = False  # above the translation
@@ -52,15 +54,11 @@ class Settings:
 GENERAL = ("whisper-large", "stock-turbo", "whisper-small", "whisper-base")  # from the most accurate to the quickest
 HEBREW = ("ivrit-large", "ivrit-turbo")
 LIMITS = {"delay": (3.0, 60.0), "picture_later": (-0.5, 0.5), "font_size": (12, 90), "box_opacity": (0, 100), "opacity": (20, 100), "width": (30, 100), "x": (0.0, 1.0), "y": (0.05, 1.0)}
-CHOICES = {"device": ("auto", "cuda", "cpu"), "model": ("auto", *GENERAL), "hebrew_model": ("auto", *HEBREW), "edge": ("none", "outline", "shadow"),
+CHOICES = {"interface": ("", *INTERFACE), "device": ("auto", "cuda", "cpu"), "model": ("auto", *GENERAL), "hebrew_model": ("auto", *HEBREW), "edge": ("none", "outline", "shadow"),
           "translate_to": ("", *TARGETS), "mode": ("live", "browser", "delayed", "mirror"), "language": ("auto", *NAMES)}
 NAMES_LETTERS = 150  # the engine has room for about this many in Hebrew, and for more in English
 COLORS = ("text_color", "box_color")
 KEYS = ("key_start", "key_hide", "key_smaller", "key_larger")
-
-
-def config_file() -> Path:
-    return Path(os.environ.get("ECHOSUB_CONFIG") or Path(os.environ["APPDATA"]) / "EchoSub" / "config.json")
 
 
 def tidy_names(text: str) -> str:

@@ -1,6 +1,6 @@
 [project]
 name = "echosub"
-version = "0.5.0"
+version = "0.6.0"
 description = "Local synchronized subtitles and translation for Windows PC audio"
 license = "GPL-3.0-only"
 requires-python = "==3.11.*"

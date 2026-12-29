@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout
 
+from ..texts import tr
 from ..transcribe.download import DownloadError, File, arrived, fetch
 from .style import STYLE, dark_palette
 
@@ -21,8 +22,8 @@ def size(count: float) -> str:
 class DownloadDialog(QDialog):
     """`exec()` is true once every file is there. Nothing is contacted before the user presses Download."""
 
-    def __init__(self, files: list[File], folder: Path, get=fetch, what: str = "its speech models", parent=None,
-                 text: str = "", go: str = "Download"):
+    def __init__(self, files: list[File], folder: Path, get=fetch, what: str = tr("its speech models"), parent=None,
+                 text: str = "", go: str = tr("Download")):
         super().__init__(parent)
         self._files, self._get = files, get
         self._total, self._done = sum(f.size for f in files), sum(map(arrived, files))
@@ -33,10 +34,9 @@ class DownloadDialog(QDialog):
         self.setPalette(dark_palette())
         self.setStyleSheet(STYLE)
         left = self._total - self._done
-        hosts = " and ".join(dict.fromkeys(urlsplit(f.url).hostname for f in files))
-        self.text = QLabel(text or f"EchoSub needs {what}. This is downloaded once: {size(left)} from {hosts}."
-                           "\n\nAfter that, EchoSub works without the internet, and what you listen to never leaves this PC.", wordWrap=True)
-        self.place = QLabel(f"They are saved in {folder}", objectName="note", wordWrap=True)
+        hosts = tr(" and ").join(dict.fromkeys(urlsplit(f.url).hostname for f in files))
+        self.text = QLabel(text or tr("EchoSub needs {what}. This is downloaded once: {size} from {hosts}.\n\nAfter that, EchoSub works without the internet, and what you listen to never leaves this PC.", what=what, size=size(left), hosts=hosts), wordWrap=True)
+        self.place = QLabel(tr("They are saved in {folder}", folder=folder), objectName="note", wordWrap=True)
         self.place.setVisible(not text)
         self.bar = QProgressBar(maximum=1000)
         self.bar.hide()
@@ -44,7 +44,7 @@ class DownloadDialog(QDialog):
         self.status.hide()
         self.go = QPushButton(go, objectName="start", default=True)
         self.go.clicked.connect(self._begin)
-        self.cancel = QPushButton("Not now")
+        self.cancel = QPushButton(tr("Not now"))
         self.cancel.clicked.connect(self.reject)
         buttons = QHBoxLayout()
         buttons.addWidget(self.cancel)
@@ -65,8 +65,8 @@ class DownloadDialog(QDialog):
         self._thread = threading.Thread(target=self._run, name="download", daemon=True)
         self._thread.start()
         self.go.setEnabled(False)
-        self.go.setText("Downloading…")
-        self.cancel.setText("Stop")
+        self.go.setText(tr("Downloading…"))
+        self.cancel.setText(tr("Stop"))
         self.bar.show()
         self.status.show()
         self._timer.start()
@@ -79,7 +79,7 @@ class DownloadDialog(QDialog):
             self._result = str(e)
         except Exception:
             log.exception("the download stopped unexpectedly")
-            self._result = "The download stopped because of an internal error. Details are in the log."
+            self._result = tr("The download stopped because of an internal error. Details are in the log.")
 
     def _progress(self, done: int) -> None:
         self._done = done
@@ -88,7 +88,7 @@ class DownloadDialog(QDialog):
         self.bar.setValue(int(1000 * self._done / self._total))
         failed = isinstance(self._result, str)
         checking = self._result is None and self._done >= self._total
-        self.status.setText(self._result if failed else "Checking the files…" if checking else f"{size(self._done)} of {size(self._total)}")
+        self.status.setText(self._result if failed else tr("Checking the files…") if checking else tr("{done} of {total}", done=size(self._done), total=size(self._total)))
         if self.status.property("failed") != failed:
             self.status.setProperty("failed", failed)
             self.status.style().unpolish(self.status)
@@ -99,8 +99,8 @@ class DownloadDialog(QDialog):
         elif failed:
             self._timer.stop()
             self.go.setEnabled(True)
-            self.go.setText("Try again")
-            self.cancel.setText("Not now")
+            self.go.setText(tr("Try again"))
+            self.cancel.setText(tr("Not now"))
 
     def reject(self) -> None:
         """What has arrived is kept, so the next start goes on from there."""

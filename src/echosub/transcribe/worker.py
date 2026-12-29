@@ -9,6 +9,7 @@ from enum import Enum
 from ..audio.resample import SpeechAudio
 from ..audio.timeline import Timeline
 from ..subtitles.model import Word
+from ..texts import tr
 from . import SPEECH_RATE
 from .engine import Engine, EngineError
 from .language import LanguageTracker
@@ -75,7 +76,7 @@ class TranscriptionWorker:
             self.last_error, self.state = str(e), State.FAILED
         except Exception:  # a fault in our own code must not look like silence
             log.exception("transcription stopped unexpectedly")
-            self.last_error, self.state = "Transcription stopped because of an internal error. Details are in the log.", State.FAILED
+            self.last_error, self.state = tr("Transcription stopped because of an internal error. Details are in the log."), State.FAILED
 
     def _load(self) -> None:
         if prepare := getattr(self._engine, "prepare", None):

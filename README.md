@@ -125,10 +125,18 @@ EchoSub hears that the speaker changes, not who it is. In a recorded meeting of 
 eight to nine of ten dashes were right. Quick words such as "okay" are missed most. A calm conversation of two works better. It needs a small model (6 MB), which
 runs on the processor.
 
+## EchoSub in Hebrew
+
+EchoSub's windows follow the language of Windows: Hebrew, from right to left, or English. To choose yourself, use **Settings**, **Language of this window**, then close EchoSub and
+open it again. The languages of the subtitles do not depend on this.
+
 ## Transcript
 
 Open **Transcript** to see everything that was said, with times. **Save as…** writes SRT or VTT subtitles, or plain text. For YouTube the times are those of
 the video, so the file fits it. Each press of **Start** begins a new recording.
+
+**Correcting:** double-click a subtitle to change its text, or empty it to remove it. For a name that was misheard throughout, search for it (Ctrl+F) and choose **Replace all…**. Ctrl+Z takes
+corrections back. They change what you copy and save, not what is on the screen. **Replace all…** can also add a name to **Names** (under **Settings**), so that it is heard right next time.
 
 **Search** finds words in it (Ctrl+F). **Subtitles for files…** makes subtitles for video or sound files without playing them; **Save beside files** puts them in the folder of each file, where most players find them.
 You can also drop the files on the window. **Save every transcript**, under

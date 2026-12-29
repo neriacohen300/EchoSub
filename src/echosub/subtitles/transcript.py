@@ -1,6 +1,7 @@
 """Everything that was said, kept in memory until EchoSub closes. Must not import Qt.
 
 Sessions come and go; their cues stay here. One press of Start makes one recording, also if a setting is changed while it runs.
+What the user corrects is kept beside the cues, which belong to the session and stay as they were heard.
 """
 
 import re
@@ -31,18 +32,64 @@ class Recording:
     began: datetime = field(default_factory=datetime.now)
     file: Path | None = None
     _stores: list[tuple[CueStore, float, set[int]]] = field(default_factory=list)  # cues, s to add to their times, cues that were cleared
+    _corrected: dict[tuple[int, int], tuple[Cue, str, str]] = field(default_factory=dict)  # by store and cue: the cue as heard, then text and original as they should be
+    _before: list[dict] = field(default_factory=list)  # what `_corrected` was before each change
+    _changes: int = 0
 
     @property
     def version(self) -> tuple[int, ...]:
         """Changes whenever the cues do."""
-        return tuple(store.version for store, _, _ in self._stores)
+        return self._changes, *(store.version for store, _, _ in self._stores)
+
+    def _rows(self) -> list[tuple[tuple[int, int], Cue, Cue]]:
+        """Store and number of each cue, the cue as heard, and as it is shown."""
+        out = []
+        for n, (store, later, cleared) in enumerate(self._stores):
+            for c in store.all():
+                if c.id in cleared:
+                    continue
+                heard, text, original = self._corrected.get((n, c.id), (None, "", ""))
+                # A cue that has grown since is shown as heard, or its new words would be lost
+                shown = replace(c, text=text, original=original) if heard and (heard.text, heard.original) == (c.text, c.original) else c
+                if shown.text:
+                    out.append(((n, c.id), c, replace(shown, start=c.start + later, end=c.end + later) if later else shown))
+        return out
 
     def cues(self) -> list[Cue]:
+        return [shown for _, _, shown in self._rows()]
+
+    def correct(self, cue: Cue, text: str) -> bool:
+        """Gives `cue`, one of `cues()`, another text. An empty one removes it. False if it is no longer there, or nothing changes."""
+        text = "\n".join(filter(None, (" ".join(line.split()) for line in text.splitlines())))
+        return self._change([(key, heard, text, cue.original if text else "") for key, heard, shown in self._rows() if shown == cue and shown.text != text][:1])
+
+    def replace_all(self, old: str, new: str) -> int:
+        """Everywhere, whatever the case, also inside words: Hebrew joins small words to the next one. Returns the number of subtitles changed."""
+        found, new = re.compile(r"[^\S\n]+".join(map(re.escape, old.split())), re.IGNORECASE), " ".join(new.split())
+        if not old.strip():
+            return 0
         out = []
-        for store, later, cleared in self._stores:
-            shown = (c for c in store.all() if c.id not in cleared)
-            out += (replace(c, start=c.start + later, end=c.end + later) for c in shown) if later else shown
-        return out
+        for key, heard, shown in self._rows():
+            text, original = (found.sub(lambda _: new, t) for t in (shown.text, shown.original))
+            if (text, original) != (shown.text, shown.original):
+                out.append((key, heard, text if new else re.sub(r"[^\S\n]{2,}", " ", text).strip(), original))
+        self._change(out)
+        return len(out)
+
+    def _change(self, changes: list[tuple[tuple[int, int], Cue, str, str]]) -> bool:
+        if changes:
+            self._before.append(self._corrected)
+            self._corrected = self._corrected | {key: (heard, text, original) for key, heard, text, original in changes}
+            self._changes += 1
+        return bool(changes)
+
+    def undo(self) -> bool:
+        """Takes the last correction back."""
+        if self._before:
+            self._corrected = self._before.pop()
+            self._changes += 1
+            return True
+        return False
 
 
 def dated_name(recording: Recording) -> str:

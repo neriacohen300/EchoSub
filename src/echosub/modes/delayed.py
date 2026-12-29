@@ -19,6 +19,7 @@ from ..audio.timeline import Timeline
 from ..subtitles.cues import LATENCY, TimedCaptions
 from ..subtitles.model import Cue
 from ..subtitles.transcript import Source
+from ..texts import LANGUAGE, tr
 from ..transcribe.engine import Engine
 from ..transcribe.worker import State, TranscriptionWorker
 from .live import heard
@@ -66,7 +67,7 @@ class DelayedSession:
         if self.player.now() is None:  # nothing is heard for some seconds; say why
             begin = self.timeline.clock_at(self.timeline.start)
             left = None if begin is None else begin + self._delay - time.perf_counter()
-            return [Cue(-1, 0, 0, f"EchoSub: starting in {max(1, round(left))} s", "en")] if left is not None else []
+            return [Cue(-1, 0, 0, tr("EchoSub: starting in {left} s", left=max(1, round(left))), LANGUAGE)] if left is not None else []
         return self.captions.lines()
 
     def sources(self) -> list[Source]:
@@ -97,17 +98,17 @@ class DelayedSession:
 
     def status(self) -> str:
         if self.failed:
-            return self._error or self.worker.last_error or "Stopped because of an error"
+            return self._error or self.worker.last_error or tr("Stopped because of an error")
         if self.worker.state is not State.RUNNING:
-            return "Loading the speech models…"
+            return tr("Loading the speech models…")
         if self.source.state is loopback.State.RECONNECTING:
-            return f"Waiting for {self._name}…"
+            return tr("Waiting for {name}…", name=self._name)
         if self.player.last_error:
             return self.player.last_error
         if self.player.now() is None:
-            return f"Holding back {self._delay:g} seconds of sound…"
+            return tr("Holding back {delay:g} seconds of sound…", delay=self._delay)
         language = heard(self.worker.language, self._translate)
-        return f"{self._name}, {self._delay:g} s late" + (f": {language}" if language else "")
+        return tr("{name}, {delay:g} s late", name=self._name, delay=self._delay) + (f": {language}" if language else "")
 
     def _due(self) -> float | None:
         now = self.player.now()
@@ -133,15 +134,15 @@ class DelayedSession:
         except SessionEnded as e:
             self._error = str(e)
         except LookupError:
-            self._error = f"{self._name} has not played anything yet. Play something in it, then press Start."
+            self._error = tr("{name} has not played anything yet. Play something in it, then press Start.", name=self._name)
         except ValueError:
-            self._error = f"{self._name} is turned down in the Windows Volume Mixer. Turn it up there, then press Start."
+            self._error = tr("{name} is turned down in the Windows Volume Mixer. Turn it up there, then press Start.", name=self._name)
         except OSError as e:
             log.error("delayed sound could not start: %s", e)
-            self._error = "Windows did not allow EchoSub to change this app's volume."
+            self._error = tr("Windows did not allow EchoSub to change this app's volume.")
         except Exception:
             log.exception("delayed sound stopped unexpectedly")
-            self._error = "Delayed sound stopped because of an internal error. Details are in the log."
+            self._error = tr("Delayed sound stopped because of an internal error. Details are in the log.")
         finally:
             if len(started) > 2:
                 self.player.stop()  # silence first, then the app gets its level back

@@ -7,6 +7,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 from ..languages import NAMES, NOT_TRANSLATED, SENTENCE_END
+from ..texts import tr
 from ..transcribe.engine import EngineError
 
 log = logging.getLogger(__name__)
@@ -63,8 +64,7 @@ class Translator:
         if name in PAIRS.values() and not (self._folder / name / "model.bin").is_file():
             name = MANY[self.quality]
         if not (self._folder / name / "model.bin").is_file():
-            raise EngineError(f"The model that translates {NAMES.get(source, source)} to {NAMES.get(target, target)} is missing. "
-                              "Stop, then press Start to download it.")
+            raise EngineError(tr("The model that translates {language} to {target} is missing. Stop, then press Start to download it.", language=NAMES.get(source, source), target=NAMES.get(target, target)))
         return name
 
     def _open(self, name: str):
@@ -86,8 +86,8 @@ class Translator:
 
     def _failed(self, e: Exception) -> EngineError:
         if "out of memory" in str(e).lower():
-            return EngineError("There is not enough free memory for translation. Close some programs, or choose a smaller model under Quality.")
-        return EngineError(f"Translation failed: {e}")
+            return EngineError(tr("There is not enough free memory for translation. Close some programs, or choose a smaller speech model under Settings."))
+        return EngineError(tr("Translation failed: {problem}", problem=e))
 
     def translate(self, text: str, source: str, target: str) -> str | None:
         """None if this language cannot be translated, or needs no translation."""

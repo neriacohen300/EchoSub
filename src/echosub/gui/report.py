@@ -11,6 +11,7 @@ from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import QDialog, QFileDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget
 
 from .. import report
+from ..texts import tr
 from .style import STYLE, dark_palette
 
 log = logging.getLogger(__name__)
@@ -26,22 +27,22 @@ class ReportDialog(QDialog):
     def __init__(self, make: Callable[[], str], parent: QWidget | None = None):
         super().__init__(parent)
         self._make, self._details = make, None
-        self.setWindowTitle("Report a problem")
+        self.setWindowTitle(tr("Report a problem"))
         self.setPalette(dark_palette())
         self.setStyleSheet(STYLE)
-        self.what = QPlainTextEdit(placeholderText="For example: subtitles stopped after some minutes of a YouTube video.", accessibleName="What went wrong",
+        self.what = QPlainTextEdit(placeholderText=tr("For example: subtitles stopped after some minutes of a YouTube video."), accessibleName=tr("What went wrong"),
                                    tabChangesFocus=True)
         self.what.setMinimumHeight(50)
         self.what.setMaximumHeight(90)
-        self.details = QPlainTextEdit("Collecting…", accessibleName="Technical details", tabChangesFocus=True, readOnly=True)
+        self.details = QPlainTextEdit(tr("Collecting…"), accessibleName=tr("Technical details"), tabChangesFocus=True, readOnly=True)
         self.details.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.details.setMinimumHeight(80)
         self.message = QLabel(objectName="note", wordWrap=True)
-        self.copy = QPushButton("Copy", autoDefault=False)
+        self.copy = QPushButton(tr("Copy"), autoDefault=False)
         self.copy.clicked.connect(self._copy)
-        self.save = QPushButton("Save as file…", autoDefault=False)
+        self.save = QPushButton(tr("Save as file…"), autoDefault=False)
         self.save.clicked.connect(self._save)
-        self.github = QPushButton("Copy and open GitHub", objectName="start", autoDefault=False)
+        self.github = QPushButton(tr("Copy and open GitHub"), objectName="start", autoDefault=False)
         self.github.clicked.connect(self._open)
         buttons = QHBoxLayout()
         buttons.addWidget(self.copy)
@@ -50,12 +51,12 @@ class ReportDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 20, 20, 16)
         layout.setSpacing(10)
-        layout.addWidget(QLabel("What went wrong, and what were you doing?"))
+        layout.addWidget(QLabel(tr("What went wrong, and what were you doing?")))
         layout.addWidget(self.what)
-        layout.addWidget(QLabel("These technical details help to find the cause. Read them, and change or delete what you do not want to share."))
+        layout.addWidget(QLabel(tr("These technical details help to find the cause. Read them, and change or delete what you do not want to share.")))
         layout.addWidget(self.details, 1)
-        layout.addWidget(QLabel("EchoSub sends nothing by itself. It left out what was said, the names you typed, your code and your user name. "
-                                "What you post on GitHub can be read by everyone, and needs a GitHub account.", objectName="note", wordWrap=True))
+        layout.addWidget(QLabel(tr("EchoSub sends nothing by itself. It left out what was said, the names you typed, your code and your user name. "
+                                "What you post on GitHub can be read by everyone, and needs a GitHub account."), objectName="note", wordWrap=True))
         layout.addWidget(self.message)
         layout.addLayout(buttons)
         room = self.screen().availableGeometry()
@@ -72,7 +73,7 @@ class ReportDialog(QDialog):
             self._details = self._make()
         except Exception:
             log.exception("collecting a report failed")
-            self._details = "The details could not be collected. Please describe your PC and what happened."
+            self._details = tr("The details could not be collected. Please describe your PC and what happened.")
 
     def _look(self) -> None:
         if self._details is not None:
@@ -91,20 +92,20 @@ class ReportDialog(QDialog):
 
     def _copy(self) -> None:
         QGuiApplication.clipboard().setText(self.text())
-        self.message.setText("Copied.")
+        self.message.setText(tr("Copied."))
 
     def _save(self) -> None:
         folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
-        name, _ = QFileDialog.getSaveFileName(self, "Save the report", str(Path(folder) / f"EchoSub report {datetime.now():%Y-%m-%d %H.%M}.txt"), "Text (*.txt)")
+        name, _ = QFileDialog.getSaveFileName(self, tr("Save the report"), str(Path(folder) / f"EchoSub report {datetime.now():%Y-%m-%d %H.%M}.txt"), tr("Text (*.txt)"))
         if not name:
             return
         try:
             Path(name).write_text(self.text(), encoding="utf-8")
-            self.message.setText(f"Saved as {name}")
+            self.message.setText(tr("Saved as {name}", name=name))
         except OSError as e:
-            self.message.setText(f"The file could not be saved: {e.strerror}")
+            self.message.setText(tr("The file could not be saved: {strerror}", strerror=e.strerror))
 
     def _open(self) -> None:
         self._copy()
         QDesktopServices.openUrl(QUrl(report.PAGE))
-        self.message.setText("Copied. Paste it into the page that opens in your browser. Nothing is public before you submit it there.")
+        self.message.setText(tr("Copied. Paste it into the page that opens in your browser. Nothing is public before you submit it there."))

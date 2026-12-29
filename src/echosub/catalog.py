@@ -9,6 +9,7 @@ from functools import cache
 from pathlib import Path
 
 from .config import Settings
+from .texts import tr
 from .transcribe.download import LIBRARY
 from .transcribe.whisper_engine import nvidia_folders
 from .translate.engine import MANY, PAIRS, model_for
@@ -18,14 +19,14 @@ log = logging.getLogger(__name__)
 SMALL = ("whisper-small", "whisper-base")
 FULL = ("whisper-large", "ivrit-large")  # on the processor a pass takes 22 to 27 s (i5-14400F), too slow for subtitles
 SPEAKERS = "speaker-changes"
-WHAT = {"whisper-large": "the full-size speech model for about 100 languages", "stock-turbo": "the speech model for about 100 languages",
-        "whisper-small": "the medium speech model for about 100 languages",
-        "whisper-base": "the small speech model for about 100 languages", "ivrit-turbo": "the Hebrew speech model of ivrit.ai",
-        "ivrit-large": "the full-size Hebrew speech model of ivrit.ai",
-        SPEAKERS: "the model that hears when another person speaks",
-        LIBRARY: "NVIDIA's library for the graphics card",
-        "translate-he-en": "the Hebrew to English translator", "translate-en-he": "the English to Hebrew translator",
-        "translate-100-large": "the translator for about 85 languages", "translate-100-small": "the small translator for about 85 languages"}
+WHAT = {"whisper-large": tr("the full-size speech model for about 100 languages"), "stock-turbo": tr("the speech model for about 100 languages"),
+        "whisper-small": tr("the medium speech model for about 100 languages"),
+        "whisper-base": tr("the small speech model for about 100 languages"), "ivrit-turbo": tr("the Hebrew speech model of ivrit.ai"),
+        "ivrit-large": tr("the full-size Hebrew speech model of ivrit.ai"),
+        SPEAKERS: tr("the model that hears when another person speaks"),
+        LIBRARY: tr("NVIDIA's library for the graphics card"),
+        "translate-he-en": tr("the Hebrew to English translator"), "translate-en-he": tr("the English to Hebrew translator"),
+        "translate-100-large": tr("the translator for about 85 languages"), "translate-100-small": tr("the small translator for about 85 languages")}
 
 
 @cache
@@ -77,7 +78,7 @@ def speech_models(s: Settings, folder: Path) -> dict[str, Path]:
 
 
 def describe(names: list[str]) -> str:
-    return ", and ".join(filter(None, (", ".join(WHAT[n] for n in names[:-1]), WHAT[names[-1]]))) if names else ""
+    return tr(", and ").join(filter(None, (", ".join(WHAT[n] for n in names[:-1]), WHAT[names[-1]]))) if names else ""
 
 
 def needed(s: Settings, heard: str | None = None) -> list[str]:

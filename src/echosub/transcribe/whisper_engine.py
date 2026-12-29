@@ -10,6 +10,7 @@ import numpy as np
 
 from ..languages import NAMES, SENTENCE_END, WITHOUT_SPACES
 from ..subtitles.model import Word
+from ..texts import tr
 from .engine import EngineError
 
 log = logging.getLogger(__name__)
@@ -93,7 +94,7 @@ PRECISIONS = {"cuda": ("float16", "int8_float16", "int8"), "cpu": ("int8",)}  # 
 LATENCY = {"cuda": 2.9, "cpu": 15.3}
 LATENCY_FULL = 4.0  # full-size models on the graphics card, worst of Hebrew (English 3.0)
 LATENCY_SMALL = {"whisper-small": 8.5, "whisper-base": 6.5}  # on the processor, 60 s of English
-CHOOSE_PROCESSOR = 'To go on without it, choose "Processor" under "Run on". That is much slower.'
+CHOOSE_PROCESSOR = tr('To go on without it, choose "Processor" under "Run on". That is much slower.')
 
 
 def prompt(context: str, language: str) -> str | None:
@@ -114,7 +115,7 @@ class MissingModel(EngineError):
     """`language` was heard, but its model is not on this PC."""
 
     def __init__(self, language: str):
-        super().__init__(f"{NAMES.get(language, language)} is spoken, but its speech model is not on this PC. Press Stop, then Start to download it.")
+        super().__init__(tr("{language} is spoken, but its speech model is not on this PC. Press Stop, then Start to download it.", language=NAMES.get(language, language)))
         self.language = language
 
 
@@ -187,7 +188,7 @@ class WhisperEngine:
         from faster_whisper import WhisperModel
 
         if self.device == "cuda" and not ctranslate2.get_cuda_device_count():
-            raise EngineError(f"No NVIDIA graphics card that EchoSub can use was found. {CHOOSE_PROCESSOR}")
+            raise EngineError(tr("No NVIDIA graphics card that EchoSub can use was found. {hint}", hint=CHOOSE_PROCESSOR))
         possible = ctranslate2.get_supported_compute_types(self.device)
         # Two full-size models at float16 fill an 8 GB card. Windows then does not refuse, but everything becomes many times slower.
         precisions = [p for p in PRECISIONS[self.device] if p in possible and not (p == "float16" and full_size(path.name))] or ["default"]
@@ -196,7 +197,7 @@ class WhisperEngine:
                 model = WhisperModel(str(path), device=self.device, compute_type=precision, cpu_threads=max(4, (os.cpu_count() or 8) // 2))
             except (RuntimeError, ValueError, OSError) as e:
                 if not out_of_memory(e):
-                    raise EngineError(f"Could not load the {language} model: {e}") from e
+                    raise EngineError(tr("Could not load the {language} model: {problem}", language=language, problem=e)) from e
                 log.warning("not enough memory for the %s model on %s with %s", language, self.device, precision)
                 continue
             log.info("loaded %s model on %s, %s", language, self.device, precision)
@@ -206,11 +207,11 @@ class WhisperEngine:
 
     def _memory_error(self) -> EngineError:
         if self.device == "cpu":
-            return EngineError("There is not enough free memory for the speech model. Close some programs, then press Start.")
-        return EngineError(f"The graphics card has too little free memory. Close games or other heavy programs, then press Start. {CHOOSE_PROCESSOR}")
+            return EngineError(tr("There is not enough free memory for the speech model. Close some programs, then press Start."))
+        return EngineError(tr("The graphics card has too little free memory. Close games or other heavy programs, then press Start. {hint}", hint=CHOOSE_PROCESSOR))
 
     def _failed(self, what: str, e: RuntimeError) -> EngineError:
-        return self._memory_error() if out_of_memory(e) else EngineError(f"{what} failed: {e}")
+        return self._memory_error() if out_of_memory(e) else EngineError(tr("{what} failed: {problem}", what=what, problem=e))
 
     def transcribe(self, audio: np.ndarray, language: str, context: str) -> list[Word]:
         model = self.load(language)
@@ -222,7 +223,7 @@ class WhisperEngine:
             )
             segments = list(until_sliver(segments))
         except RuntimeError as e:
-            raise self._failed("Transcription", e) from e
+            raise self._failed(tr("Transcription"), e) from e
         if segments and segments[-1].words and added_at_end(segments[-1]):
             segments.pop()
         words: list[Word] = []
@@ -247,5 +248,5 @@ class WhisperEngine:
         try:
             _, _, every = self.load(DETECTOR).detect_language(audio)
         except RuntimeError as e:
-            raise self._failed("Language detection", e) from e
+            raise self._failed(tr("Language detection"), e) from e
         return {code: float(p) for code, p in every if code in NAMES}

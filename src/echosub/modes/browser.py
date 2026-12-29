@@ -20,6 +20,7 @@ from ..subtitles.cues import make_builder
 from ..subtitles.model import Cue
 from ..subtitles.store import CueStore
 from ..subtitles.transcript import Source
+from ..texts import tr
 from ..transcribe import SPEECH_RATE as RATE
 from ..transcribe.engine import Engine, EngineError
 from ..transcribe.language import LanguageTracker
@@ -121,7 +122,7 @@ class Video:
 
     @property
     def title(self) -> str:
-        return self.titles.most_common(1)[0][0] if self.titles else "YouTube video"
+        return self.titles.most_common(1)[0][0] if self.titles else tr("YouTube video")
 
     def receive(self, piece: dict) -> None:
         data = base64.b64decode(piece["data"])
@@ -276,6 +277,7 @@ class BrowserSession:
         self._next: dict[str, int] = {}
         self._refused = -GONE  # when the extension last came without the right code
         self._came = -GONE  # when it last came with it
+        self.outdated = False  # the extension in the browser is older than EchoSub. The browser keeps the old one until it is reloaded by hand
         self.videos: dict[tuple[str, int], Video] = {}  # most recently used last
         self._server: BridgeServer | None = None
         self._error: str | None = None
@@ -298,6 +300,7 @@ class BrowserSession:
                             bool(s.get("held")), bool(s.get("exempt")))
         with self._lock:
             news = self._came = time.monotonic()
+            self.outdated = "title" not in message  # what the newest extension added; change it when a later one adds more
             before = self._pages.get(page)
             self._pages[page] = (state, news, before[2] if before and (before[0].playing or before[0].held) == (state.playing or state.held) else news)
             expected = self._next.get(page, 0)
@@ -374,16 +377,16 @@ class BrowserSession:
         if self._error:
             return self._error
         if not self._loaded:
-            return "Loading the speech models…"
+            return tr("Loading the speech models…")
         video, state = self.current()
         if not state and time.monotonic() - self._refused < GONE:
-            return "The extension needs the code from Settings. Click its icon in the browser and type it there"
+            return tr("The extension needs the code from Settings. Click its icon in the browser and type it there")
         if not state:
-            return "Waiting for YouTube. Reload its page if a video is already open"
+            return tr("Waiting for YouTube. Reload its page if a video is already open")
         if not video:
-            return "Waiting for the video's sound…"
+            return tr("Waiting for the video's sound…")
         language = heard(video.language.current, self._translate)
-        return "YouTube" + (f": {language}" if language else "") + f", {video.ahead(state.now(time.time())):.0f} s ready"
+        return "YouTube" + (f": {language}" if language else "") + tr(", {seconds:.0f} s ready", seconds=video.ahead(state.now(time.time())))
 
     def _run(self) -> None:
         try:
@@ -401,10 +404,10 @@ class BrowserSession:
             self._error = str(e)
         except OSError as e:
             log.error("the browser connection could not be opened: %s", e)
-            self._error = "Another program is using EchoSub's connection to the browser."
+            self._error = tr("Another program is using EchoSub's connection to the browser.")
         except Exception:
             log.exception("look-ahead stopped unexpectedly")
-            self._error = "Subtitles for YouTube stopped because of an internal error. Details are in the log."
+            self._error = tr("Subtitles for YouTube stopped because of an internal error. Details are in the log.")
         finally:
             if self._server:
                 self._server.stop()

@@ -16,6 +16,8 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..texts import tr
+
 log = logging.getLogger(__name__)
 
 SERVER = "https://huggingface.co"
@@ -154,7 +156,7 @@ def fetch(files: list[File], progress: Callable[[int], None] = lambda done: None
     for f in files:
         f.path.parent.mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(files[0].path.parent).free < needed + SPARE:
-        raise DownloadError(f"There is not enough free disk space. EchoSub needs {(needed + SPARE) / 1e9:.1f} GB.")
+        raise DownloadError(tr("There is not enough free disk space. EchoSub needs {gigabytes:.1f} GB.", gigabytes=(needed + SPARE) / 1000000000.0))
     before = 0
     for f in files:
         if not _fetch(f, lambda done, start=before: progress(start + done), stop):
@@ -173,13 +175,13 @@ def _fetch(file: File, progress: Callable[[int], None], stop: Callable[[], bool]
         except urllib.error.HTTPError as e:
             if e.code < 500 and e.code != 429:
                 log.error("download of %s refused: %s", file.path.name, e)
-                raise DownloadError(f"The server refused the download (error {e.code}).") from e
+                raise DownloadError(tr("The server refused the download (error {code}).", code=e.code)) from e
             error = e
         except OSError as e:  # no connection, a broken one, or a certificate that is not trusted
             if isinstance(getattr(e, "reason", e), ssl.SSLCertVerificationError):
-                raise DownloadError("The connection to the server is not trusted by Windows, so nothing was downloaded.") from e
+                raise DownloadError(tr("The connection to the server is not trusted by Windows, so nothing was downloaded.")) from e
             if file.part.parent.exists() and shutil.disk_usage(file.part.parent).free < BLOCK:
-                raise DownloadError("The disk is full.") from e
+                raise DownloadError(tr("The disk is full.")) from e
             error = e
         else:
             error = None  # the connection ended, complete or early
@@ -189,7 +191,7 @@ def _fetch(file: File, progress: Callable[[int], None], stop: Callable[[], bool]
             failures += 1
             log.warning("download of %s: %s", file.path.name, error or "nothing arrived")
             if failures == ATTEMPTS:
-                raise DownloadError("The download was interrupted. Check the internet connection and try again; it goes on where it stopped.")
+                raise DownloadError(tr("The download was interrupted. Check the internet connection and try again; it goes on where it stopped."))
             until = time.monotonic() + WAIT * 2 ** (failures - 1)
             while time.monotonic() < until:
                 if stop():
@@ -202,7 +204,7 @@ def _fetch(file: File, progress: Callable[[int], None], stop: Callable[[], bool]
     if arrived(file) != file.size or digest.hexdigest() != file.sha256:
         file.part.unlink()
         log.error("%s does not have the expected checksum", file.path.name)
-        raise DownloadError(f"{file.path.name} arrived damaged and was deleted. Please try again.")
+        raise DownloadError(tr("{name} arrived damaged and was deleted. Please try again.", name=file.path.name))
     if file.unpack:
         _unpack(file)
     else:
@@ -221,7 +223,7 @@ def _unpack(file: File) -> None:
                 temporary.replace(target)
     except OSError as e:
         log.error("unpacking failed: %s", e)
-        raise DownloadError("The download could not be unpacked. Check the free disk space and try again.") from e
+        raise DownloadError(tr("The download could not be unpacked. Check the free disk space and try again.")) from e
     file.part.unlink()
 
 

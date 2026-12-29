@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import __version__
+from .texts import tr
 from .transcribe.download import QUIET, DownloadError, File
 
 log = logging.getLogger(__name__)
@@ -46,10 +47,10 @@ def newest(folder: Path, current: str = __version__) -> Update | None:
             releases = json.load(answer)
     except urllib.error.HTTPError as e:
         log.warning("looking for updates: %s", e)
-        raise DownloadError("GitHub did not answer the question for a new version. Please try again later.") from e
+        raise DownloadError(tr("GitHub did not answer the question for a new version. Please try again later.")) from e
     except (OSError, ValueError) as e:
         log.warning("looking for updates: %s", e)
-        raise DownloadError("GitHub could not be reached. Check the internet connection and try again.") from e
+        raise DownloadError(tr("GitHub could not be reached. Check the internet connection and try again.")) from e
     found = []
     for release in releases if isinstance(releases, list) else []:
         version = str(release.get("tag_name", "")).removeprefix("v")

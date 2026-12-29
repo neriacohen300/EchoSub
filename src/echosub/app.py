@@ -19,7 +19,7 @@ from .audio.loopback import LoopbackSource
 from .bridge import pairing
 from .gui.control import ControlWindow, app_name
 from .gui.download import DownloadDialog
-from .gui.style import use_dark
+from .gui.style import speak, use_dark
 from .hotkeys import Hotkeys
 from .modes.browser import BrowserSession
 from .modes.delayed import DelayedSession
@@ -28,6 +28,7 @@ from .modes.live import LiveSession
 from .modes.mirror import MirrorSession
 from .modes.windows import Window, list_windows
 from .overlay.window import SubtitleWindow
+from .texts import tr
 from .transcribe import whisper_engine
 from .transcribe.download import LIBRARY, arrived, missing
 from .transcribe.speakers import SpeakerChanges
@@ -91,11 +92,12 @@ def main() -> int:
     app.setWindowIcon(QIcon(str(Path(__file__).parent / "gui/echosub.ico")))
     app.setApplicationName("EchoSub")
     use_dark(app)
+    speak(app)
     folder = data_folder()
     start_logging(folder / "logs")
     lock = QLockFile(str(folder / "running.lock"))
     if not lock.tryLock(100):  # a second copy would load the models twice and fill the graphics card
-        QMessageBox.information(None, "EchoSub", "EchoSub is already running.")
+        QMessageBox.information(None, "EchoSub", tr("EchoSub is already running."))
         return 1
     ctypes.windll.kernel32.CreateMutexW(None, False, APP_ID)  # tells the installer that EchoSub is running; Windows removes it at the end
     whisper_engine.library_folder = FOLDER / LIBRARY
@@ -172,7 +174,7 @@ def main() -> int:
     watcher.start()
     hotkeys = Hotkeys(lambda name: control.key_pressed.emit(name))
     control = ControlWindow(settings, lambda: config.save(settings, path), overlay, new_session, apps, list_windows,
-                            lambda: "with less precision, because the graphics card is short of memory" if engine.reduced else "",
+                            lambda: tr("with less precision, because the graphics card is short of memory") if engine.reduced else "",
                             ready, lambda: engine.wanted, folder / "updates", needs, ROOT / "extension",
                             lambda status, screens: report.make(settings, FOLDER, folder / "logs", status, screens),
                             lambda: watcher.devices, hotkeys.use, new_file, rest)

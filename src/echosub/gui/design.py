@@ -10,16 +10,17 @@ from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QFon
 
 from ..config import LIMITS, Settings
 from ..overlay.window import SubtitleWindow
+from ..texts import tr
 from .style import STYLE, dark_palette
 
-EDGES = (("None", "none"), ("Outline", "outline"), ("Shadow", "shadow"))
+EDGES = ((tr("None"), "none"), (tr("Outline"), "outline"), (tr("Shadow"), "shadow"))
 _STANDARD = {f.name: f.default for f in fields(Settings)}
 PRESETS = {
-    "Classic": {},
-    "Cinema": {"text_color": "#ffe14d", "box_opacity": 0},
-    "Soft": {"edge": "shadow", "box_opacity": 0, "bold": False},
-    "Large and clear": {"font_size": 44, "box_opacity": 90, "edge": "none"},
-    "Light box": {"text_color": "#16181d", "box_color": "#ffffff", "box_opacity": 88, "edge": "none"},
+    tr("Classic"): {},
+    tr("Cinema"): {"text_color": "#ffe14d", "box_opacity": 0},
+    tr("Soft"): {"edge": "shadow", "box_opacity": 0, "bold": False},
+    tr("Large and clear"): {"font_size": 44, "box_opacity": 90, "edge": "none"},
+    tr("Light box"): {"text_color": "#16181d", "box_color": "#ffffff", "box_opacity": 88, "edge": "none"},
 }
 DESIGN = ("font", "font_size", "bold", "text_color", "edge", "box_color", "box_opacity", "opacity", "width")
 
@@ -34,7 +35,7 @@ class ColorButton(QPushButton):
 
     def show_color(self, color: str) -> None:
         self.color = color
-        self.setText(color.upper())
+        self.setText(f"\u200e{color.upper()}")  # the mark keeps # in front in a window from right to left
         ink = "#000000" if QColor(color).lightnessF() > 0.5 else "#ffffff"
         self.setStyleSheet(f"background: {color}; color: {ink};")
 
@@ -50,7 +51,7 @@ class DesignDialog(QDialog):
         super().__init__(parent)
         self._settings, self._save, self._overlay = settings, save, overlay
         self._filling = True  # the boxes write back while they are being set
-        self.setWindowTitle("Subtitle design")
+        self.setWindowTitle(tr("Subtitle design"))
         self.setPalette(dark_palette())
         self.setStyleSheet(STYLE)
         self.presets = QHBoxLayout()
@@ -62,30 +63,30 @@ class DesignDialog(QDialog):
         s = settings
         self.font_box = QFontComboBox()
         self.font_box.currentFontChanged.connect(lambda f: self._set("font", f.family()))
-        self.size_box = QSpinBox(minimum=LIMITS["font_size"][0], maximum=LIMITS["font_size"][1], singleStep=2, suffix=" pt")
+        self.size_box = QSpinBox(minimum=LIMITS["font_size"][0], maximum=LIMITS["font_size"][1], singleStep=2, suffix=tr(" pt"))
         self.size_box.valueChanged.connect(lambda v: self._set("font_size", v))
-        self.bold = QCheckBox("Bold")
+        self.bold = QCheckBox(tr("Bold"))
         self.bold.toggled.connect(lambda v: self._set("bold", v))
-        self.text = ColorButton("Text color", s.text_color, lambda c: self._set("text_color", c))
+        self.text = ColorButton(tr("Text color"), s.text_color, lambda c: self._set("text_color", c))
         self.edge = QComboBox()
         for text, code in EDGES:
             self.edge.addItem(text, code)
         self.edge.currentIndexChanged.connect(lambda _: self._set("edge", self.edge.currentData()))
-        self.box = ColorButton("Box color", s.box_color, lambda c: self._set("box_color", c))
+        self.box = ColorButton(tr("Box color"), s.box_color, lambda c: self._set("box_color", c))
         self.sliders: dict[str, QSlider] = {}
         grid = QGridLayout(self)
         grid.setContentsMargins(16, 16, 16, 16)
         grid.setVerticalSpacing(10)
         grid.addLayout(self.presets, 0, 0, 1, 2)
-        rows = [("&Font", self.font_box), ("&Size", self.size_box), ("", self.bold), ("&Text color", self.text), ("Letter &edge", self.edge), ("&Box color", self.box)]
-        rows += [(text, self._slider(name)) for text, name in (("B&ox opacity", "box_opacity"), ("O&verall opacity", "opacity"), ("&Width", "width"))]
+        rows = [(tr("&Font"), self.font_box), (tr("&Size"), self.size_box), ("", self.bold), (tr("&Text color"), self.text), (tr("Letter &edge"), self.edge), (tr("&Box color"), self.box)]
+        rows += [(text, self._slider(name)) for text, name in ((tr("B&ox opacity"), "box_opacity"), (tr("O&verall opacity"), "opacity"), (tr("&Width"), "width"))]
         for i, (text, widget) in enumerate(rows, 1):
             if text:
                 label = QLabel(text)
                 label.setBuddy(widget if not isinstance(widget, QWidget) or widget.focusPolicy() != Qt.FocusPolicy.NoFocus else widget.focusProxy())
                 grid.addWidget(label, i, 0)
             grid.addWidget(widget, i, 1)
-        done = QPushButton("Done", objectName="start", default=True)
+        done = QPushButton(tr("Done"), objectName="start", default=True)
         done.clicked.connect(self.accept)
         grid.addWidget(done, len(rows) + 1, 0, 1, 2)
         grid.setColumnStretch(1, 1)

@@ -10,11 +10,12 @@ from PySide6.QtWidgets import QWidget
 from ..config import Settings
 from ..languages import RIGHT_TO_LEFT
 from ..subtitles.model import Cue
+from ..texts import LANGUAGE, tr
 
 HIDE_AFTER = 2000  # ms without text. A window that comes back shows its old picture for a moment, so it is emptied first and hidden later
 NOTICE = 1500  # ms that a message of EchoSub itself stays
 ORIGINAL = 0.65  # size of the original above its translation
-TV_EXAMPLE = Cue(-1, 0, 0, "- Are you coming with us?\n- Yes, in a minute.", "en")
+TV_EXAMPLE = Cue(-1, 0, 0, tr("- Are you coming with us?\n- Yes, in a minute."), LANGUAGE)
 EXAMPLE = Cue(-1, 0, 0, "כך ייראו הכתוביות", "he", "This is what subtitles will look like")
 SAMPLE = [Cue(-2, 0, 0, "Drag me where you want subtitles", "en"), Cue(-1, 0, 0, "גררו אותי למקום הרצוי", "he")]
 FLAGS = (Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool
@@ -51,7 +52,7 @@ class SubtitleWindow(QWidget):
         super().__init__(None, FLAGS | Qt.WindowType.WindowTransparentForInput)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        self.setWindowTitle("EchoSub subtitles")
+        self.setWindowTitle(tr("EchoSub subtitles"))
         self._settings, self._lines, self._moving = settings, [], False
         self._preview = False
         self.hidden = False  # by the user, while a session goes on
@@ -103,7 +104,7 @@ class SubtitleWindow(QWidget):
 
     def say(self, text: str) -> None:
         """A short message about EchoSub itself, seen only if there is no subtitle in its place."""
-        self._notice = Cue(-1, 0, 0, text, "en")
+        self._notice = Cue(-1, 0, 0, text, LANGUAGE)
         self._notice_timer.start()
         self._show_or_hide()
         self.raise_()

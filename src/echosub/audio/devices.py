@@ -7,6 +7,8 @@ from dataclasses import dataclass
 
 import capture_system_or_process_audio as cspa
 
+from ..texts import tr
+
 log = logging.getLogger(__name__)
 
 
@@ -19,7 +21,7 @@ class OutputDevice:
 
 def list_outputs() -> list[OutputDevice]:
     default = cspa.default_output_device_id()
-    return [OutputDevice(d.device_id, d.name or "Unknown output", d.device_id == default) for d in cspa.output_devices()]
+    return [OutputDevice(d.device_id, d.name or tr("Unknown output"), d.device_id == default) for d in cspa.output_devices()]
 
 
 class DeviceWatcher:

@@ -5,6 +5,7 @@ from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QAbstractSpinBox, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from ..hotkeys import written
+from ..texts import aligned, tr
 
 
 def icon(glyph: str) -> QIcon:
@@ -23,7 +24,7 @@ def icon(glyph: str) -> QIcon:
 
 
 def heading(text: str) -> QLabel:
-    return QLabel(text, objectName="heading", indent=0)
+    return QLabel(aligned(text), objectName="heading", indent=0)
 
 
 class Tick(QCheckBox):
@@ -85,7 +86,7 @@ class Tile(QFrame):
         box.addWidget(self.value)
 
     def show_value(self, text: str) -> None:
-        if text != self.value.text():
+        if (text := aligned(text)) != self.value.text():
             self.value.setText(text)
 
 
@@ -96,7 +97,7 @@ class Card(QPushButton):
         box.setContentsMargins(12, 8, 12, 8)
         box.setSpacing(0)
         for text, name in ((title, "cardtitle"), (about, "note")):
-            label = QLabel(text, objectName=name)
+            label = QLabel(aligned(text), objectName=name)
             label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             box.addWidget(label)
 
@@ -152,12 +153,12 @@ class KeyButton(QPushButton):
 
     def show_keys(self, keys: str) -> None:
         self.keys = keys
-        self.setText(keys or "No key")
+        self.setText(keys or tr("No key"))
 
     def _listen(self) -> None:
         if not self._listens:
             self._listens = True
-            self.setText("Press the keys…")
+            self.setText(tr("Press the keys…"))
             self.setFocus()
             self.listening.emit(True)
 

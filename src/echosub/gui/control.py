@@ -20,6 +20,7 @@ from ..modes.windows import Window
 from ..overlay.window import SubtitleWindow
 from ..subtitles.keeper import Keeper
 from ..subtitles.transcript import Transcript
+from ..texts import LANGUAGE, LANGUAGES, aligned, choose, tr
 from .design import DesignDialog
 from .guide import GuideDialog
 from .parts import CalmWheel, Cards, KeyButton, Row, Tick, Tile, heading, icon, scrolling
@@ -33,43 +34,45 @@ log = logging.getLogger(__name__)
 REFRESH_MS = 33
 TRANSCRIPT_MS = 500
 APPS_MS = 2000  # between looks at which apps have sound
-DEVICES = (("Automatic", "auto"), ("Graphics card (NVIDIA)", "cuda"), ("Processor", "cpu"))
-GENERAL = (("Automatic", "auto"), ("Whisper large-v3, full size, slower", "whisper-large"), ("Whisper large-v3 turbo", "stock-turbo"),
-           ("Whisper small", "whisper-small"), ("Whisper base, quickest", "whisper-base"))
-HEBREW = (("Automatic", "auto"), ("ivrit.ai large-v3, full size, slower", "ivrit-large"), ("ivrit.ai large-v3 turbo", "ivrit-turbo"))
-MODES = (("Live", "Nothing delayed", "live"), ("YouTube", "Subtitles on time", "browser"), ("Delay an app's sound", "Podcasts, radio", "delayed"),
-         ("Delay a window", "Picture and sound", "mirror"))
-PAGES = (("home", "Home", "\uE80F"), ("transcript", "Transcript", "\uE8A5"), ("settings", "Settings", "\uE713"))  # with their glyphs in Windows' icon font
-KEY_NAMES = {"key_start": "Start or stop", "key_hide": "Hide or show subtitles", "key_smaller": "Smaller letters", "key_larger": "Larger letters"}
-KEY_RULE = "Use an F key with Ctrl or Alt, or another key with two of Ctrl, Alt and Shift."
-KEY_HELP = "They also work while another program is in front. Click one and press the new keys. Delete removes it, Esc leaves it as it was."
+DEVICES = ((tr("Automatic"), "auto"), (tr("Graphics card (NVIDIA)"), "cuda"), (tr("Processor"), "cpu"))
+GENERAL = ((tr("Automatic"), "auto"), (tr("Whisper large-v3, full size, slower"), "whisper-large"), (tr("Whisper large-v3 turbo"), "stock-turbo"),
+           (tr("Whisper small"), "whisper-small"), (tr("Whisper base, quickest"), "whisper-base"))
+HEBREW = ((tr("Automatic"), "auto"), (tr("ivrit.ai large-v3, full size, slower"), "ivrit-large"), (tr("ivrit.ai large-v3 turbo"), "ivrit-turbo"))
+MODES = ((tr("Live"), tr("Nothing delayed"), "live"), ("YouTube", tr("Subtitles on time"), "browser"), (tr("Delay an app's sound"), tr("Podcasts, radio"), "delayed"),
+         (tr("Delay a window"), tr("Picture and sound"), "mirror"))
+PAGES = (("home", tr("Home"), "\uE80F"), ("transcript", tr("Transcript"), "\uE8A5"), ("settings", tr("Settings"), "\uE713"))  # with their glyphs in Windows' icon font
+KEY_NAMES = {"key_start": tr("Start or stop"), "key_hide": tr("Hide or show subtitles"), "key_smaller": tr("Smaller letters"), "key_larger": tr("Larger letters")}
+KEY_RULE = tr("Use an F key with Ctrl or Alt, or another key with two of Ctrl, Alt and Shift.")
+KEY_HELP = tr("They also work while another program is in front. Click one and press the new keys. Delete removes it, Esc leaves it as it was.")
 SIZE_STEP = 2  # points
 SAVE_EVERY = 30_000  # ms between two savings of a transcript that grows
 REST_AFTER = 10 * 60_000  # ms without a session after which the models leave the memory. Loading them again takes some seconds
 NOTES = {
-    "live": "Subtitles appear about 2 to 3 seconds after the speech. The sound and the video are not delayed.",
-    "browser": "Subtitles are made from sound the browser has already loaded, so they are on time. Needs the "
-               "EchoSub extension in Brave or Chrome; the setup guide, under Settings, helps you to add it.",
-    "delayed": "You hear the app late, with subtitles on time. Its video is NOT delayed and runs ahead, so this suits podcasts, radio and "
-               "other sound. While it runs, EchoSub keeps the app turned down in the Windows Volume Mixer, and puts it back when you stop.",
-    "mirror": "A copy of the window covers it, with picture and sound late and subtitles on time. Clicks and keys still work, but you see and "
+    "live": tr("Subtitles appear about 2 to 3 seconds after the speech. The sound and the video are not delayed."),
+    "browser": tr("Subtitles are made from sound the browser has already loaded, so they are on time. Needs the "
+               "EchoSub extension in Brave or Chrome; the setup guide, under Settings, helps you to add it."),
+    "delayed": tr("You hear the app late, with subtitles on time. Its video is NOT delayed and runs ahead, so this suits podcasts, radio and "
+               "other sound. While it runs, EchoSub keeps the app turned down in the Windows Volume Mixer, and puts it back when you stop."),
+    "mirror": tr("A copy of the window covers it, with picture and sound late and subtitles on time. Clicks and keys still work, but you see and "
               "hear what they do only after the delay. The app is turned down in the Windows Volume Mixer until you stop. Protected video, "
-              "such as Netflix, stays black.",
+              "such as Netflix, stays black."),
 }
 BEST_EFFORT = {"cuda": 7, "stock-turbo": 20, "ivrit-turbo": 20, "whisper-small": 15, "whisper-base": 12}  # s; below this, long phrases cannot be ready in time
-BEST_EFFORT_NOTE = " With a delay under {} seconds, subtitles are short and some may come late."
+BEST_EFFORT_NOTE = tr(" With a delay under {} seconds, subtitles are short and some may come late.")
 ON_PROCESSOR = {
-    "live": "Subtitles appear about {} seconds after the speech when the processor makes them, and later on a slow PC. The sound and the "
-            "video are not delayed. Choosing the language is faster than Automatic.",
-    "browser": " The processor needs 5 to 10 seconds to get ahead after a start or a far skip, longer on a slow PC, and may not keep up at double speed.",
-    "delayed": " The processor is kept busy; a slow PC may not keep up.",
+    "live": tr("Subtitles appear about {} seconds after the speech when the processor makes them, and later on a slow PC. The sound and the "
+            "video are not delayed. Choosing the language is faster than Automatic."),
+    "browser": tr(" The processor needs 5 to 10 seconds to get ahead after a start or a far skip, longer on a slow PC, and may not keep up at double speed."),
+    "delayed": tr(" The processor is kept busy; a slow PC may not keep up."),
 }
 ON_PROCESSOR["mirror"] = ON_PROCESSOR["delayed"]
-BEHIND = {"stock-turbo": "10 to 15", "ivrit-turbo": "10 to 15", "whisper-small": "5 to 8", "whisper-base": "4 to 6"}
-TOO_SLOW = " Full-size speech models are too slow for the processor, so a smaller one is used."
-NOT_WAITING = " Videos do not wait, so their first seconds, or those after a far skip, may have none."
-TV = "At most two short lines, and a dash where another person starts to speak.\nWhen people talk quickly or together, some dashes are missing or wrong."
-TRANSLATING = " Translations are made on this PC and can contain mistakes."
+BEHIND = {"stock-turbo": tr("10 to 15"), "ivrit-turbo": tr("10 to 15"), "whisper-small": tr("5 to 8"), "whisper-base": tr("4 to 6")}
+TOO_SLOW = tr(" Full-size speech models are too slow for the processor, so a smaller one is used.")
+NOT_WAITING = tr(" Videos do not wait, so their first seconds, or those after a far skip, may have none.")
+TV = tr("At most two short lines, and a dash where another person starts to speak.\nWhen people talk quickly or together, some dashes are missing or wrong.")
+TRANSLATING = tr(" Translations are made on this PC and can contain mistakes.")
+
+NEXT_START = {"en": "Close EchoSub and open it again to see it in English.", "he": "\u200fסגרו את EchoSub ופתחו אותה שוב כדי לראות אותה בעברית."}  # for those who do not know the other
 
 
 def language_items(codes) -> list[tuple[str, str]]:
@@ -142,56 +145,57 @@ class ControlWindow(QWidget):
         self.transcript_page.files_chosen.connect(self.open_files)
         self.setAcceptDrops(True)
         self.transcript_page.stop_file.connect(self._stop_files)
+        self.transcript_page.name_learned.connect(self._learn_name)
         self._rest_timer = QTimer(self, interval=REST_AFTER, singleShot=True)
         self._rest_timer.timeout.connect(lambda: threading.Thread(target=rest, name="rest", daemon=True).start())
-        self.setWindowTitle("EchoSub (alpha)")
+        self.setWindowTitle(tr("EchoSub (alpha)"))
         self.setPalette(dark_palette())
         self.setStyleSheet(STYLE)
 
-        self.status = QLabel("Stopped", objectName="status", wordWrap=True)
-        self.start = QPushButton("Start", objectName="start", minimumWidth=130)
+        self.status = QLabel(tr("Stopped"), objectName="status", wordWrap=True)
+        self.start = QPushButton(tr("Start"), objectName="start", minimumWidth=130)
         self.start.clicked.connect(self._start_or_stop)
-        self.language = filled([("Automatic", "auto"), *language_items(NAMES)], settings.language)
+        self.language = filled([(tr("Automatic"), "auto"), *language_items(NAMES)], settings.language)
         self.language.currentIndexChanged.connect(self._language_changed)
-        self.target = filled([("No translation", ""), *language_items(TARGETS)], settings.translate_to)
+        self.target = filled([(tr("No translation"), ""), *language_items(TARGETS)], settings.translate_to)
         self.target.currentIndexChanged.connect(self._target_changed)
         self.both = Tick(checked=settings.show_original)
         self.both.toggled.connect(self._both_changed)
         self.tv = Tick(checked=settings.tv_captions)
         self.tv.toggled.connect(self._tv_changed)
-        self.names = QLineEdit(settings.names, maxLength=NAMES_LETTERS, placeholderText="Such as Dana Levi, Haifa")
-        self.names.setToolTip("Names and special terms you expect to hear, with commas between them. EchoSub then recognizes and spells them better.\n"
-                              "Write them as they should appear. A few that matter work best.")
+        self.names = QLineEdit(settings.names, maxLength=NAMES_LETTERS, placeholderText=tr("Such as Dana Levi, Haifa"))
+        self.names.setToolTip(tr("Names and special terms you expect to hear, with commas between them. EchoSub then recognizes and spells them better.\n"
+                              "Write them as they should appear. A few that matter work best."))
         self.names.editingFinished.connect(self._names_changed)
         self.device = filled(DEVICES, settings.device)
         self.device.currentIndexChanged.connect(self._device_changed)
         self.model = filled(GENERAL, settings.model)
-        self.model.setToolTip("For every language but Hebrew. Smaller models are quicker and make more mistakes.\nEchoSub asks before it downloads one.")
+        self.model.setToolTip(tr("For every language but Hebrew. Smaller models are quicker and make more mistakes.\nEchoSub asks before it downloads one."))
         self.model.currentIndexChanged.connect(self._model_changed)
         self.hebrew = filled(HEBREW, settings.hebrew_model)
-        self.hebrew.setToolTip("Hebrew speech always uses a model of ivrit.ai. EchoSub asks before it downloads one.")
+        self.hebrew.setToolTip(tr("Hebrew speech always uses a model of ivrit.ai. EchoSub asks before it downloads one."))
         self.hebrew.currentIndexChanged.connect(self._model_changed)
         self.output = QComboBox()
         self.output.currentIndexChanged.connect(self._output_changed)
         self.mode = Cards(MODES, settings.mode)
         self.mode.currentIndexChanged.connect(self._mode_changed)
         self.app = QComboBox()
-        self.app.setPlaceholderText("Play something first")
+        self.app.setPlaceholderText(tr("Play something first"))
         self.app.currentIndexChanged.connect(self._app_changed)
         self.window_box = QComboBox()
-        self.window_box.setPlaceholderText("Open the window first")
+        self.window_box.setPlaceholderText(tr("Open the window first"))
         self.window_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)  # titles can be long
         self.window_box.currentIndexChanged.connect(self._window_changed)
-        self.delay = QDoubleSpinBox(minimum=3, maximum=60, singleStep=1, decimals=1, suffix=" s", value=settings.delay)
+        self.delay = QDoubleSpinBox(minimum=3, maximum=60, singleStep=1, decimals=1, suffix=tr(" s"), value=settings.delay)
         self.delay.setKeyboardTracking(False)  # wait for the whole number, since each change restarts the session
         self.delay.valueChanged.connect(self._delay_changed)
-        self.shift = QSpinBox(minimum=-500, maximum=500, singleStep=10, suffix=" ms later", value=round(settings.picture_later * 1000))
-        self.shift.setToolTip("If lips move before you hear the words, raise this. If you hear the words first, lower it.\n"
-                              "Wireless headphones may need this. Takes effect while running.")
+        self.shift = QSpinBox(minimum=-500, maximum=500, singleStep=10, suffix=tr(" ms later"), value=round(settings.picture_later * 1000))
+        self.shift.setToolTip(tr("If lips move before you hear the words, raise this. If you hear the words first, lower it.\n"
+                              "Wireless headphones may need this. Takes effect while running."))
         self.shift.valueChanged.connect(self._shift_changed)
         self.code = QWidget(maximumWidth=240)
-        code_text = QLineEdit(shown_code(settings.pairing_code), readOnly=True, accessibleName="Code for the extension")
-        copy = QPushButton("Copy")
+        code_text = QLineEdit(shown_code(settings.pairing_code), readOnly=True, accessibleName=tr("Code for the extension"))
+        copy = QPushButton(tr("Copy"))
         copy.clicked.connect(lambda: QGuiApplication.clipboard().setText(code_text.text()))
         line = QHBoxLayout(self.code)
         line.setContentsMargins(0, 0, 0, 0)
@@ -200,14 +204,18 @@ class ControlWindow(QWidget):
         self.code.setFocusProxy(code_text)
         self.wait = Tick(checked=settings.wait_for_subtitles)
         self.wait.toggled.connect(self._wait_changed)
+        self.interface = filled([(tr("Same as Windows"), ""), *((name, code) for code, name in LANGUAGES.items())], settings.interface)
+        self.interface.currentIndexChanged.connect(self._interface_changed)
+        self.interface_note = QLabel(objectName="note", wordWrap=True)
+        self.interface_note.hide()
         self.note = QLabel(objectName="note", wordWrap=True)
-        self.design = QPushButton("Design…")
+        self.design = QPushButton(tr("Design…"))
         self.design.clicked.connect(self._show_design)
-        self.move_button = QPushButton("Move", checkable=True)
+        self.move_button = QPushButton(tr("Move"), checkable=True)
         self.move_button.toggled.connect(self._move_toggled)
-        self.guide_button = QPushButton("Setup guide")
+        self.guide_button = QPushButton(tr("Setup guide"))
         self.guide_button.clicked.connect(self.show_guide)
-        self.report_button = QPushButton("Report a problem")
+        self.report_button = QPushButton(tr("Report a problem"))
         self.report_button.clicked.connect(self.show_report)
         self.update_row = UpdateRow(updates, self.close, lambda: bool(self.transcript.recordings))
         self.keys = {name: KeyButton(getattr(settings, name), text) for name, text in KEY_NAMES.items()}
@@ -277,8 +285,10 @@ class ControlWindow(QWidget):
         top.addWidget(self.start)
         top.addLayout(said, 1)
         self.extension_state = QLabel()
-        show_code = QPushButton("Show code")
+        show_code = QPushButton(tr("Show code"))
         show_code.clicked.connect(lambda: self.show_page("settings", self.code))
+        self.extension_hint = QLabel(tr("On the browser's extensions page, press the round arrow on EchoSub's card. Then reload the YouTube page."), objectName="note", wordWrap=True)
+        self.extension_hint.hide()
         extension = QWidget()
         line = QHBoxLayout(extension)
         line.setContentsMargins(0, 0, 0, 0)
@@ -286,19 +296,19 @@ class ControlWindow(QWidget):
         line.addWidget(self.extension_state)
         line.addWidget(show_code)
         rows = {name: Row(text, control, tip) for name, text, control, tip in (
-            ("app", "&App", self.app, ""), ("window", "&Window", self.window_box, ""), ("delay", "&Delay", self.delay, ""), ("shift", "&Picture", self.shift, ""),
-            ("extension", "Browser extension", extension, ""), ("language", "Spoken &language", self.language, ""), ("target", "&Translate to", self.target, ""),
-            ("tv", "T&V captions", self.tv, TV))}
+            ("app", tr("&App"), self.app, ""), ("window", tr("&Window"), self.window_box, ""), ("delay", tr("&Delay"), self.delay, ""), ("shift", tr("&Picture"), self.shift, ""),
+            ("extension", tr("Browser extension"), extension, ""), ("language", tr("Spoken &language"), self.language, ""), ("target", tr("&Translate to"), self.target, ""),
+            ("tv", tr("T&V captions"), self.tv, TV))}
         self._only_in = {rows["app"]: ("delayed",), rows["window"]: ("mirror",), rows["delay"]: ("delayed", "mirror"), rows["shift"]: ("mirror",), rows["extension"]: ("browser",)}
-        self.behind = Tile("Behind the speech", "How long after the words their subtitles come.")
-        self.ahead = Tile("Ready ahead", "YouTube: how much of the video already has subtitles. Delayed sound: how much is held back.")
-        self.works_on, self.listens_to = Tile("Works on"), Tile("Listens to")
+        self.behind = Tile(tr("Behind the speech"), tr("How long after the words their subtitles come."))
+        self.ahead = Tile(tr("Ready ahead"), tr("YouTube: how much of the video already has subtitles. Delayed sound: how much is held back."))
+        self.works_on, self.listens_to = Tile(tr("Works on")), Tile(tr("Listens to"))
         tiles = QGridLayout()
         tiles.setSpacing(8)
         for i, tile in enumerate((self.behind, self.ahead, self.works_on, self.listens_to)):
             tiles.addWidget(tile, i // 2, i % 2)
             tiles.setColumnStretch(i % 2, 1)
-        self.last = QLabel(objectName="last", wordWrap=True, textFormat=Qt.TextFormat.PlainText, accessibleName="Last subtitles")
+        self.last = QLabel(objectName="last", wordWrap=True, textFormat=Qt.TextFormat.PlainText, accessibleName=tr("Last subtitles"))
         self.last.setFixedHeight(3 * self.last.fontMetrics().lineSpacing() + 34)  # a height that follows the text would move everything around
         box.addLayout(top)
         box.addSpacing(14)
@@ -307,9 +317,11 @@ class ControlWindow(QWidget):
         box.addWidget(self.note)
         for row in rows.values():
             box.addWidget(row)
+            if row is rows["extension"]:
+                box.addWidget(self.extension_hint)
         box.addSpacing(14)
         box.addLayout(tiles)
-        box.addWidget(heading("Last subtitles"))
+        box.addWidget(heading(tr("Last subtitles")))
         box.addSpacing(4)
         box.addWidget(self.last)
         box.addStretch(1)
@@ -321,7 +333,7 @@ class ControlWindow(QWidget):
         box = QVBoxLayout(page)
         box.setContentsMargins(20, 6, 20, 18)
         box.setSpacing(0)
-        self.model_row, self.hebrew_row = Row("&Model for other languages", self.model), Row("&Hebrew model", self.hebrew)
+        self.model_row, self.hebrew_row = Row(tr("&Model for other languages"), self.model), Row(tr("&Hebrew model"), self.hebrew)
         self.names.setMinimumWidth(260)
         sizes = QWidget()
         both = QHBoxLayout(sizes)
@@ -335,16 +347,17 @@ class ControlWindow(QWidget):
         help_line.addWidget(self.report_button)
         help_line.addStretch(1)
         for title, parts in (
-                ("Speech", (self.hebrew_row, self.model_row, Row("&Run on", self.device),
-                            Row("&Sound device for Live", self.output, "What Live listens to. The other uses take the sound of one app or of YouTube."), Row("&Names", self.names))),
-                ("Subtitles", (Row("Font, colors, background, size", self.design), Row("Position on the screen", self.move_button),
-                               Row("Show the &original with a translation", self.both),
-                               Row("Save every &transcript", self.save_all, "As SRT files in the folder EchoSub in your documents, while subtitles run and when you close EchoSub"))),
-                ("YouTube", (Row("&Wait for the first subtitles", self.wait, "A video stops for a moment at its start, or after you skip far, until its subtitles are ready.\n"
-                                 "Pressing play goes on at once. Advertisements and live streams never wait."), Row("&Code for the extension", self.code))),
-                ("Shortcut keys", (Row(KEY_NAMES["key_start"], self.keys["key_start"]), Row(KEY_NAMES["key_hide"], self.keys["key_hide"]),
-                                   Row("Smaller or larger letters", sizes), self.keys_note)),
-                ("Help", (help_line, self.update_row))):
+                ("EchoSub", (Row(tr("Language of this &window"), self.interface), self.interface_note)),
+                (tr("Speech"), (self.hebrew_row, self.model_row, Row(tr("&Run on"), self.device),
+                            Row(tr("&Sound device for Live"), self.output, tr("What Live listens to. The other uses take the sound of one app or of YouTube.")), Row(tr("&Names"), self.names))),
+                (tr("Subtitles"), (Row(tr("Font, colors, background, size"), self.design), Row(tr("Position on the screen"), self.move_button),
+                               Row(tr("Show the &original with a translation"), self.both),
+                               Row(tr("Save every &transcript"), self.save_all, tr("As SRT files in the folder EchoSub in your documents, while subtitles run and when you close EchoSub")))),
+                ("YouTube", (Row(tr("&Wait for the first subtitles"), self.wait, tr("A video stops for a moment at its start, or after you skip far, until its subtitles are ready.\n"
+                                 "Pressing play goes on at once. Advertisements and live streams never wait.")), Row(tr("&Code for the extension"), self.code))),
+                (tr("Shortcut keys"), (Row(KEY_NAMES["key_start"], self.keys["key_start"]), Row(KEY_NAMES["key_hide"], self.keys["key_hide"]),
+                                   Row(tr("Smaller or larger letters"), sizes), self.keys_note)),
+                (tr("Help"), (help_line, self.update_row))):
             box.addWidget(heading(title))
             for part in parts:
                 box.addWidget(part) if isinstance(part, QWidget) else box.addLayout(part)
@@ -382,36 +395,37 @@ class ControlWindow(QWidget):
         taken = self._use_keys(keys)
         for name, button in self.keys.items():
             mark(button, "failed", name in taken)
-        used = " and ".join(dict.fromkeys(keys[n] for n in KEYS if n in taken))
-        self.keys_note.setText(f"{used} cannot be used, because something else already has {'it' if len(taken) == 1 else 'them'}. Choose other keys." if used else KEY_HELP)
-        self.key_hint.setText(f"{keys['key_start']} also starts and stops" if keys["key_start"] and "key_start" not in taken else "")
+        used = tr(" and ").join(dict.fromkeys(keys[n] for n in KEYS if n in taken))
+        self.keys_note.setText((tr("{used} cannot be used, because something else already has it. Choose other keys.", used=used) if len(taken) == 1 else
+                                tr("{used} cannot be used, because something else already has them. Choose other keys.", used=used)) if used else KEY_HELP)
+        self.key_hint.setText(tr("{key} also starts and stops", key=keys['key_start']) if keys["key_start"] and "key_start" not in taken else "")
 
     def _key(self, name: str) -> None:
         """A shortcut key was pressed, perhaps over a full-screen video. Says what it did, because this window may not be seen."""
         if self._closing:
             return
         if QApplication.activeModalWidget():
-            self._overlay.say("EchoSub has a window open that needs you first")
+            self._overlay.say(tr("EchoSub has a window open that needs you first"))
         elif name == "key_start":
             running = self._session is not None
             if not self.start.isEnabled():
-                self._overlay.say("Subtitles are still stopping" if self._stopping else "Choose in EchoSub what to delay first")
+                self._overlay.say(tr("Subtitles are still stopping") if self._stopping else tr("Choose in EchoSub what to delay first"))
                 return
             self.start.click()
             if (self._session is not None) != running:
-                self._overlay.say("Subtitles stopped" if running else "Subtitles are starting")
+                self._overlay.say(tr("Subtitles stopped") if running else tr("Subtitles are starting"))
         elif name == "key_hide":
             if self._session is None:
-                self._overlay.say("Subtitles are not running")
+                self._overlay.say(tr("Subtitles are not running"))
                 return
             self._overlay.set_hidden(not self._overlay.hidden)
-            self._overlay.say("Subtitles hidden" if self._overlay.hidden else "Subtitles shown")
+            self._overlay.say(tr("Subtitles hidden") if self._overlay.hidden else tr("Subtitles shown"))
         else:
             low, high = LIMITS["font_size"]
             size = self._settings.font_size + (SIZE_STEP if name == "key_larger" else -SIZE_STEP)
             self._settings.font_size = min(high, max(low, size))
             self._overlay.place()
-            self._overlay.say(f"Letter size {self._settings.font_size}")
+            self._overlay.say(tr("Letter size {font_size}", font_size=self._settings.font_size))
             self._save()
 
     def _start_or_stop(self) -> None:
@@ -438,7 +452,7 @@ class ControlWindow(QWidget):
 
     def _files_done(self) -> str:
         ready, bad = self._ready_files, self._bad_files
-        said = [] if not ready else [f"Subtitles for {ready[0]} are ready. Save them below."] if len(ready) == 1 else [f"Subtitles for {len(ready)} files are ready. Save them all beside the files, or one by one."]
+        said = [] if not ready else [tr("Subtitles for {name} are ready. Save them below.", name=ready[0])] if len(ready) == 1 else [tr("Subtitles for {count} files are ready. Save them all beside the files, or one by one.", count=len(ready))]
         return "\n".join(said + bad)
 
     def dragEnterEvent(self, event) -> None:
@@ -481,8 +495,8 @@ class ControlWindow(QWidget):
         if self._settings.save_transcripts:
             self.keep_transcript()
             self.keeper.save(self.transcript.recordings, wait)
-            self.transcript_page.explain(f"Transcripts could not be saved in {self.keeper.folder}: {self.keeper.failed}" if self.keeper.failed
-                                         else f"Saved by itself in {self.keeper.folder}")
+            self.transcript_page.explain(tr("Transcripts could not be saved in {folder}: {failed}", folder=self.keeper.folder, failed=self.keeper.failed) if self.keeper.failed
+                                         else tr("Saved by itself in {folder}", folder=self.keeper.folder))
         else:
             self.transcript_page.explain()
 
@@ -539,6 +553,21 @@ class ControlWindow(QWidget):
         self._settings.translate_to = self.target.currentData()
         self._show_mode()
         self._changed()
+
+    def _learn_name(self, name: str) -> None:
+        name = " ".join(name.replace(",", " ").replace(";", " ").split())
+        if tidy_names(f"{self._settings.names}, {name}").split(", ")[-1:] != [name] and name not in self._settings.names.split(", "):
+            self.transcript_page.say(tr("Changed. Names is full: make room under Settings to add it there."))
+            return
+        self.names.setText(f"{self._settings.names}, {name}")
+        self._names_changed()
+
+    def _interface_changed(self) -> None:
+        self._settings.interface = self.interface.currentData()
+        self._changed()
+        chosen = choose(self._settings.interface)
+        self.interface_note.setText(NEXT_START[chosen])
+        self.interface_note.setVisible(chosen != LANGUAGE)
 
     def _names_changed(self) -> None:
         names = tidy_names(self.names.text())
@@ -633,9 +662,9 @@ class ControlWindow(QWidget):
         """Keep the list of sound devices current. A chosen one that is away stays chosen, and Live waits for it."""
         if self.output.view().isVisible():
             return
-        shown, chosen = [("The one Windows uses", ""), *((d.name, d.id) for d in self._outputs())], self._settings.output
+        shown, chosen = [(tr("The one Windows uses"), ""), *((d.name, d.id) for d in self._outputs())], self._settings.output
         if chosen not in [code for _, code in shown]:
-            shown.append(("Chosen device, not connected", chosen))
+            shown.append((tr("Chosen device, not connected"), chosen))
         if shown != [(self.output.itemText(i), self.output.itemData(i)) for i in range(self.output.count())]:
             self.output.blockSignals(True)
             self.output.clear()
@@ -659,12 +688,16 @@ class ControlWindow(QWidget):
     def _show_numbers(self) -> None:
         session = self._session
         m = session.measures() if session and not session.failed else Measures()
-        self.behind.show_value("–" if m.behind is None else "On time" if m.behind < 0.05 and self._settings.mode != "live" else f"{m.behind:.1f} s")
-        self.ahead.show_value(f"{m.ahead:.0f} s" if m.ahead is not None else "Not in Live" if self._settings.mode == "live" else "–")
-        self.works_on.show_value("Graphics card" if catalog.device(self._settings) == "cuda" else "Processor")
+        self.behind.show_value("–" if m.behind is None else tr("On time") if m.behind < 0.05 and self._settings.mode != "live" else tr("{seconds:.1f} s", seconds=m.behind))
+        self.ahead.show_value(tr("{seconds:.0f} s", seconds=m.ahead) if m.ahead is not None else tr("Not in Live") if self._settings.mode == "live" else "–")
+        self.works_on.show_value(tr("Graphics card") if catalog.device(self._settings) == "cuda" else tr("Processor"))
         self.listens_to.show_value(self._listens())
+        old = bool(self._settings.mode == "browser" and session and session.extension and session.outdated)
+        self.extension_hint.setVisible(old)
         if self._settings.mode == "browser":
-            state = {None: "Waiting for a YouTube page", True: "Connected", False: "Its code is wrong"}[session.extension] if session else "Checked after Start"
+            state = {None: tr("Waiting for a YouTube page"), True: tr("Connected"), False: tr("Its code is wrong")}[session.extension] if session else tr("Checked after Start")
+            if old:
+                state = tr("Out of date")
             if state != self.extension_state.text():
                 self.extension_state.setText(state)
 
@@ -701,7 +734,7 @@ class ControlWindow(QWidget):
 
     def _move_toggled(self, moving: bool) -> None:
         self._overlay.set_moving(moving)
-        self.move_button.setText("Done moving" if moving else "Move")
+        self.move_button.setText(tr("Done moving") if moving else tr("Move"))
 
     def _chosen_window(self) -> Window | None:
         return self.window_box.currentData() if self._settings.mode == "mirror" else None
@@ -759,27 +792,27 @@ class ControlWindow(QWidget):
                 self.transcript_page.show_progress(None, self._files_done())
                 return
             if session:
-                self.transcript_page.show_progress(session.share, session.status() + (f". {len(self._queue)} more after it" if self._queue else ""))
+                self.transcript_page.show_progress(session.share, session.status() + (tr(". {count} more after it", count=len(self._queue)) if self._queue else ""))
             elif not self._start_again and not self._asking:  # stopped by the user, or a download was not wanted
                 self._file = None
                 self._queue.clear()
-                self.transcript_page.show_progress(None, "Stopped. What was ready is below." if self.transcript.recordings else "")
+                self.transcript_page.show_progress(None, tr("Stopped. What was ready is below.") if self.transcript.recordings else "")
         self.transcript_page.from_file.setEnabled(self._free_for_files())
         lines = session.lines() if session else []
         self._overlay.set_lines(lines)
         self._show_last(lines)
         self._show_numbers()
         failed = bool(session and session.failed)
-        text = session.status() if session else "Stopping…" if self._stopping else "Stopped"
+        text = session.status() if session else tr("Stopping…") if self._stopping else tr("Stopped")
         if session and not failed and (remark := self._remark()):
             text += f" ({remark})"
         if session and self._overlay.hidden:
-            text += " (subtitles hidden)"
-        self.status.setText(text)
-        self.start.setText("Stop" if session else "Start")
+            text += tr(" (subtitles hidden)")
+        self.status.setText(aligned(text))
+        self.start.setText(tr("Stop") if session else tr("Start"))
         ready = {"live": True, "browser": True, "delayed": bool(self._settings.app), "mirror": self._chosen_window() is not None}[self._settings.mode]
         self.start.setEnabled(self._stopping is None and not self._asking and (session is not None or ready))
-        self.guide_button.setEnabled(self.start.text() == "Start" and self._stopping is None and not self._asking)  # both would use the browser connection
+        self.guide_button.setEnabled(self.start.text() == tr("Start") and self._stopping is None and not self._asking)  # both would use the browser connection
         mark(self.start, "running", bool(session))
         mark(self.status, "failed", failed)
 

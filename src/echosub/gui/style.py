@@ -1,8 +1,12 @@
 """Colors shared by EchoSub's windows."""
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTranslator
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
+
+from ..hebrew import QT
+from ..languages import RIGHT_TO_LEFT
+from ..texts import LANGUAGE
 
 MUTED = QColor("#a9afba")
 STYLE = """
@@ -57,3 +61,20 @@ def dark_palette() -> QPalette:
                      (role.HighlightedText, "#ffffff"), (role.Accent, "#7aa7ff")):
         palette.setColor(r, QColor(color))
     return palette
+
+
+class _Qt(QTranslator):
+    """Hebrew for the few texts that come from Qt itself."""
+
+    def translate(self, _context, text, _what=None, _count=-1) -> str:
+        return QT.get(text, "")
+
+    def isEmpty(self) -> bool:
+        return False
+
+
+def speak(app: QApplication) -> None:
+    """Turns every window round for a language that is written from right to left."""
+    if LANGUAGE in RIGHT_TO_LEFT:
+        app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        app.installTranslator(_Qt(app))

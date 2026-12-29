@@ -10,6 +10,7 @@ from ..languages import name
 from ..subtitles.cues import LiveCaptions
 from ..subtitles.model import Cue
 from ..subtitles.transcript import Source
+from ..texts import tr
 from ..transcribe.engine import Engine
 from ..transcribe.worker import State, TranscriptionWorker
 from .measures import Measures, Recent
@@ -19,7 +20,7 @@ def heard(language: str | None, translate) -> str:
     """For the status line: the language being spoken, and what it is translated to."""
     if not language or translate is None or language == translate.target:
         return name(language)
-    return f"{name(language)} to {name(translate.target)}" if translate.possible(language) else f"{name(language)}, which cannot be translated"
+    return tr("{language} to {target}", language=name(language), target=name(translate.target)) if translate.possible(language) else tr("{language}, which cannot be translated", language=name(language))
 
 
 class LiveSession:
@@ -46,7 +47,7 @@ class LiveSession:
 
     def sources(self) -> list[Source]:
         """For the transcript."""
-        return [Source("Live", self._captions.store, lambda: self._timeline.clock_at(0))]
+        return [Source(tr("Live"), self._captions.store, lambda: self._timeline.clock_at(0))]
 
     @property
     def failed(self) -> bool:
@@ -54,13 +55,13 @@ class LiveSession:
 
     def status(self) -> str:
         if self.failed:
-            return self._worker.last_error or "Transcription stopped"
+            return self._worker.last_error or tr("Transcription stopped")
         if self._worker.state is not State.RUNNING:
-            return "Loading the speech models…"
+            return tr("Loading the speech models…")
         if self._source.state is loopback.State.RECONNECTING:
-            return "Waiting for a sound device…"
+            return tr("Waiting for a sound device…")
         spoken = heard(self._worker.language, self._translate)
-        return f"Listening: {spoken}" if spoken else "Listening"
+        return tr("Listening: {spoken}", spoken=spoken) if spoken else tr("Listening")
 
     def measures(self) -> Measures:
         return Measures(self._behind.middle)

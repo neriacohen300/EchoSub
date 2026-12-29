@@ -8,6 +8,7 @@ from collections import deque
 import numpy as np
 import pyaudiowpatch as pa
 
+from ..texts import tr
 from .devices import DeviceWatcher
 from .source import CHANNELS, RATE
 from .timeline import Timeline
@@ -185,7 +186,7 @@ class DelayedPlayer:
                 except (OSError, ValueError, StopIteration) as e:
                     if self.last_error is None:
                         log.warning("delayed output could not be opened: %s", e)
-                    self.last_error = "No sound output is available" if isinstance(e, StopIteration) else str(e)
+                    self.last_error = tr("No sound output is available") if isinstance(e, StopIteration) else str(e)
                     self._stop.wait(0.5)
                 self.playing = False
                 self._close()
