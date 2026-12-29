@@ -1,4 +1,4 @@
-; Installs EchoSub for the current user, without administrator rights. build.py fills build\app and runs this.
+﻿; Saved with a byte order mark, or Inno Setup may misread the Hebrew. Installs EchoSub for the current user, without administrator rights. build.py fills build\app and runs this.
 #ifndef Version
   #error Run build.py instead
 #endif
@@ -13,6 +13,7 @@ VersionInfoVersion={#Version}
 DefaultDirName={autopf}\EchoSub
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
+ShowLanguageDialog=no
 DisableDirPage=auto
 SetupIconFile=src\echosub\gui\echosub.ico
 UninstallDisplayIcon={app}\src\echosub\gui\echosub.ico
@@ -33,6 +34,17 @@ Compression=lzma2/max
 SolidCompression=yes
 #endif
 
+; Setup takes the language of Windows; other languages get English
+[Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "he"; MessagesFile: "compiler:Languages\Hebrew.isl"
+
+[CustomMessages]
+en.About=Subtitles for whatever plays on this PC
+he.About=כתוביות לכל מה שמושמע במחשב הזה
+en.AlsoData=Also delete the downloaded speech models, your settings and the logs?%n%nChoose No if you want to install EchoSub again later. Transcripts you saved are never deleted.
+he.AlsoData=למחוק גם את מודלי הדיבור שהורדו, את ההגדרות ואת היומנים?%n%nבחרו "לא" אם תרצו להתקין את EchoSub שוב בעתיד. תמלילים ששמרתם לא נמחקים אף פעם.
+
 [Tasks]
 Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
@@ -50,7 +62,7 @@ Type: filesandordirs; Name: "{app}\src"
 Source: "*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\EchoSub"; Filename: "{app}\python\pythonw.exe"; Parameters: "-I ""{app}\EchoSub.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\src\echosub\gui\echosub.ico"; AppUserModelID: "EchoSub"; Comment: "Subtitles for whatever plays on this PC"
+Name: "{autoprograms}\EchoSub"; Filename: "{app}\python\pythonw.exe"; Parameters: "-I ""{app}\EchoSub.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\src\echosub\gui\echosub.ico"; AppUserModelID: "EchoSub"; Comment: "{cm:About}"
 Name: "{autodesktop}\EchoSub"; Filename: "{app}\python\pythonw.exe"; Parameters: "-I ""{app}\EchoSub.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\src\echosub\gui\echosub.ico"; AppUserModelID: "EchoSub"; Tasks: desktopicon
 
 [Run]
@@ -103,8 +115,7 @@ begin
   if UninstallSilent then
     Remove := ExpandConstant('{param:REMOVEDATA|no}') = 'yes'
   else
-    Remove := MsgBox('Also delete the downloaded speech models, your settings and the logs?' + #13#10#13#10 +
-      'Choose No if you want to install EchoSub again later. Transcripts you saved are never deleted.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+    Remove := MsgBox(CustomMessage('AlsoData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
   if not Remove then Exit;
   DelTree(DataFolder + '\models', True, True, True);
   DelTree(DataFolder + '\logs', True, True, True);

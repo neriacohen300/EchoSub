@@ -1,0 +1,26 @@
+{
+  "about": {
+    "message": "Sends the sound YouTube has loaded to the EchoSub program on your own PC, which shows subtitles on time. Needs EchoSub for Windows."
+  },
+  "label": {
+    "message": "Code shown in EchoSub"
+  },
+  "save": {
+    "message": "Save"
+  },
+  "connected": {
+    "message": "Connected to EchoSub."
+  },
+  "refused": {
+    "message": "EchoSub does not accept this code. Compare it with the one in EchoSub's window."
+  },
+  "saved": {
+    "message": "Code saved. To check it, choose the YouTube mode in EchoSub and press Start, then save again."
+  },
+  "length": {
+    "message": "The code has 8 letters and digits."
+  },
+  "first": {
+    "message": "Choose the YouTube mode in EchoSub to see the code. You type it only once."
+  }
+}

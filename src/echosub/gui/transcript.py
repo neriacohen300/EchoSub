@@ -16,7 +16,8 @@ from .parts import Tick
 from .style import MUTED
 
 REFRESH_MS = 500
-KINDS = ((tr("Subtitles (*.srt)"), ".srt"), (tr("Web subtitles (*.vtt)"), ".vtt"), (tr("Text (*.txt)"), ".txt"))
+READING = tr("Text for reading, in paragraphs (*.txt)")
+KINDS = ((tr("Subtitles (*.srt)"), ".srt"), (tr("Web subtitles (*.vtt)"), ".vtt"), (tr("Text with times (*.txt)"), ".txt"), (READING, ".txt"))
 MEDIA = tr("Video and sound (*.mp4 *.mkv *.webm *.mov *.avi *.wmv *.m4v *.ts *.mpg *.mp3 *.m4a *.wav *.flac *.ogg *.opus *.aac *.wma);;All files (*)")
 NOTE = tr("Kept until you clear it or close EchoSub. Nothing is written to a file unless you save it.")
 
@@ -320,12 +321,12 @@ class TranscriptPage(QWidget):
         path = Path(chosen)
         if path.suffix.lower() not in export.FORMATS:
             path = path.with_name(path.name + dict(KINDS).get(kind, ".srt"))
-        self.save_to(path, shown)
+        self.save_to(path, shown, kind == READING)
 
-    def save_to(self, path: Path, recording: Recording) -> None:
+    def save_to(self, path: Path, recording: Recording, for_reading: bool = False) -> None:
         self._folder = str(path.parent)
         try:
-            export.save(recording.cues(), path)
+            export.save(recording.cues(), path, for_reading)
         except OSError as e:
             QMessageBox.warning(self, "EchoSub", tr("The transcript could not be saved to\n{path}\n\n{problem}", path=path, problem=e.strerror or e))
             return

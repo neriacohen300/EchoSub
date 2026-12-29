@@ -39,6 +39,18 @@ def normal(text: str) -> str:
     return "".join(kept)
 
 
+PERCENT = {"percent", "אחוז", "אחוזים"}
+
+
+def split(whole: Word, first: Word, second: Word) -> float:
+    """What it costs to take one word and two for the same: nothing for "rockstar" and "rock star" or "90%" and "90 percent", half a mistake
+    if the second is most of the whole, as in "ומחולק" and "הוא מחולק"."""
+    x, y, z = normal(whole.text), normal(first.text), normal(second.text)
+    if y and z and (x == y + z or (x == y and "%" in whole.text and "%" not in first.text and z in PERCENT)):
+        return 0
+    return 0.5 if len(z) >= 3 and x != z and x.endswith(z) and 2 * len(z) > len(x) else 2
+
+
 def after_committed(committed: list[Word], words: list[Word]) -> int:
     """How many of `words` are already committed, given that `committed` were said first in the same audio.
 
@@ -46,12 +58,17 @@ def after_committed(committed: list[Word], words: list[Word]) -> int:
     """
     if not committed:
         return 0
-    a, b = [normal(w.text) for w in committed], [normal(w.text) for w in words]
-    row = list(range(len(b) + 1))
+    a, b = ([(normal(w.text), "%" in w.text) for w in each] for each in (committed, words))
+    row, above = list(range(len(b) + 1)), []
     for i, x in enumerate(a, 1):
-        last, row[0] = row[0], i
+        above2, above, row = above, row, [i]
         for j, y in enumerate(b, 1):
-            last, row[j] = row[j], min(last + (x != y), row[j] + 1, row[j - 1] + 1)
+            cost = min(above[j - 1] + (x != y), above[j] + 1, row[j - 1] + 1)
+            if j > 1 and above[j - 2] < cost:
+                cost = min(cost, above[j - 2] + split(committed[i - 1], words[j - 2], words[j - 1]))
+            if i > 1 and above2[j - 1] < cost:
+                cost = min(cost, above2[j - 1] + split(words[j - 1], committed[i - 2], committed[i - 1]))
+            row.append(cost)
     end = committed[-1].end
 
     def apart(j: int) -> float:

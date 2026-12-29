@@ -4,13 +4,16 @@ import unicodedata
 from dataclasses import replace
 from pathlib import Path
 
-from ..languages import RIGHT_TO_LEFT
-from .cues import LINE, split
+from ..languages import RIGHT_TO_LEFT, SENTENCE_END, join
+from .cues import LINE, NEW_SPEAKER, split
 from .model import Cue
 from .store import LINGER, SHORTEST
 
 LEAST = 0.1  # s
 RIGHT_TO_LEFT_MARK = "\u200f"
+# A new paragraph for reading begins with another speaker, after a pause, or at the end of a sentence once the paragraph is long
+PAUSE, LONG_PAUSE = 2.0, 5.0  # s; the short one only counts at the end of a sentence
+PARAGRAPH = 500  # letters
 
 
 def stamp(seconds: float, point: str = ".") -> str:
@@ -67,12 +70,28 @@ def txt(cues: list[Cue]) -> str:
     return "".join(f"[{short_stamp(c.start)}] " + (f"{c.original}\n    " if c.original else "") + f"{one_line(c)}\n" for c in tidy(cues))
 
 
+def reading(cues: list[Cue]) -> str:
+    """Running text in paragraphs, without times."""
+    paragraphs, end = [], 0.0  # [text, original, language]
+    for c in sorted((c for c in cues if c.text.strip()), key=lambda c: (c.start, c.id)):
+        for n, line in enumerate(c.text.split("\n")):
+            original = c.original.replace("\n", " ") if n == 0 else ""
+            last, pause = paragraphs[-1] if paragraphs else None, c.start - end if n == 0 else 0
+            whole = last and last[0].endswith(SENTENCE_END)
+            if not last or last[2] != c.language or line.startswith(NEW_SPEAKER) or pause >= LONG_PAUSE or (whole and (pause >= PAUSE or len(last[0]) >= PARAGRAPH)):
+                paragraphs.append([line, original, c.language])
+            else:
+                last[0], last[1] = join(last[0], line, c.language), " ".join(filter(None, (last[1], original)))
+        end = max(end, c.end)
+    return "\n\n".join((f"{original}\n" if original else "") + _directed(text, language) for text, original, language in paragraphs) + "\n"
+
+
 FORMATS = {".srt": srt, ".vtt": vtt, ".txt": txt}
 
 
-def save(cues: list[Cue], path: Path) -> None:
-    """The ending of the name decides the format. An existing file is replaced only once the new one is complete. Raises OSError."""
-    text = FORMATS[path.suffix.lower()](cues)
+def save(cues: list[Cue], path: Path, for_reading: bool = False) -> None:
+    """The ending of the name decides the format; `for_reading` makes a text one of paragraphs. An existing file is replaced only once the new one is complete. Raises OSError."""
+    text = (reading if for_reading and path.suffix.lower() == ".txt" else FORMATS[path.suffix.lower()])(cues)
     # Older players take an SRT file without this mark for another alphabet. WebVTT is always UTF-8.
     encoding = "utf-8" if path.suffix.lower() == ".vtt" else "utf-8-sig"
     temporary = path.with_name(path.name + ".part")

@@ -1,0 +1,26 @@
+{
+  "about": {
+    "message": "שולח את הקול ש-YouTube טען לתוכנה EchoSub במחשב שלכם, והיא מציגה כתוביות בזמן. נדרשת EchoSub ל-Windows."
+  },
+  "label": {
+    "message": "הקוד שמופיע ב-EchoSub"
+  },
+  "save": {
+    "message": "שמירה"
+  },
+  "connected": {
+    "message": "מחובר ל-EchoSub."
+  },
+  "refused": {
+    "message": "EchoSub לא מקבלת את הקוד הזה. השוו אותו לקוד שבחלון של EchoSub."
+  },
+  "saved": {
+    "message": "הקוד נשמר. כדי לבדוק אותו, בחרו YouTube ב-EchoSub, לחצו על התחלה ושמרו שוב."
+  },
+  "length": {
+    "message": "בקוד יש 8 אותיות וספרות."
+  },
+  "first": {
+    "message": "בחרו YouTube ב-EchoSub כדי לראות את הקוד. מקלידים אותו פעם אחת בלבד."
+  }
+}

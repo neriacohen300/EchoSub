@@ -257,8 +257,8 @@ TEXTS = {
     "2.  Turn on Developer mode. Press Load unpacked and choose this folder:":
         "2.  הפעילו את Developer mode (מצב מפתח). לחצו על Load unpacked (טעינת פריט unpacked) ובחרו את התיקייה הזו:",
     "the folder": "את התיקייה",
-    "3.  Click the EchoSub icon in the browser, perhaps behind the puzzle-piece button. Type this code and press Save:":
-        "3.  לחצו על הסמל של EchoSub בדפדפן, אולי מאחורי כפתור הפאזל. הקלידו את הקוד הזה ולחצו על Save:",
+    "3.  Click the EchoSub icon in the browser, perhaps behind the puzzle-piece button. Type this code and press Enter:":
+        "3.  לחצו על הסמל של EchoSub בדפדפן, אולי מאחורי כפתור הפאזל. הקלידו את הקוד הזה ולחצו על Enter:",
     "the code": "את הקוד",
     "Do this later": "אעשה זאת אחר כך",
     "Finish": "סיום",
@@ -287,6 +287,8 @@ TEXTS = {
     "Copied.": "הועתק.",
     "Save the report": "שמירת הדיווח",
     "Text (*.txt)": "טקסט (*.txt)",
+    "Text with times (*.txt)": "טקסט עם זמנים (*.txt)",
+    "Text for reading, in paragraphs (*.txt)": "טקסט לקריאה, בפסקאות (*.txt)",
     "Copied. Paste it into the page that opens in your browser. Nothing is public before you submit it there.":
         "הועתק. הדביקו אותו בדף שנפתח בדפדפן. שום דבר אינו ציבורי לפני שתשלחו אותו שם.",
     "For example: subtitles stopped after some minutes of a YouTube video.": "למשל: הכתוביות נעצרו אחרי כמה דקות של סרטון YouTube.",

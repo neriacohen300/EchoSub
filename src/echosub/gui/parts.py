@@ -15,6 +15,7 @@ def icon(glyph: str) -> QIcon:
     font = QFont()
     font.setFamilies(["Segoe Fluent Icons", "Segoe MDL2 Assets"])
     font.setPixelSize(56)
+    font.setStyleStrategy(QFont.StyleStrategy.NoFontMerging)  # or Qt looks through all fonts for a substitute: 0.3 s at every start
     p = QPainter(picture)
     p.setFont(font)
     p.setPen("#e8eaed")

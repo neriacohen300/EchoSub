@@ -216,7 +216,7 @@ class GuideDialog(QDialog):
             tr("Add the browser extension"), tr("It gives EchoSub the sound YouTube has already loaded. It works on youtube.com only and sends to nobody but EchoSub on this PC."),
             words(tr("1.  In Brave or Chrome, open a new tab and go to this address:")), line(ADDRESS, tr("the address")),
             words(tr("2.  Turn on Developer mode. Press Load unpacked and choose this folder:")), line(str(folder), tr("the folder")),
-            words(tr("3.  Click the EchoSub icon in the browser, perhaps behind the puzzle-piece button. Type this code and press Save:")),
+            words(tr("3.  Click the EchoSub icon in the browser, perhaps behind the puzzle-piece button. Type this code and press Enter:")),
             line(shown(self._settings.pairing_code), tr("the code")), self.connection)
 
     def _connect(self) -> None:

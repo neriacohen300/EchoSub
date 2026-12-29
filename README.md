@@ -132,7 +132,7 @@ open it again. The languages of the subtitles do not depend on this.
 
 ## Transcript
 
-Open **Transcript** to see everything that was said, with times. **Save as…** writes SRT or VTT subtitles, or plain text. For YouTube the times are those of
+Open **Transcript** to see everything that was said, with times. **Save as…** writes SRT or VTT subtitles, plain text with times, or a text for reading in paragraphs. For YouTube the times are those of
 the video, so the file fits it. Each press of **Start** begins a new recording.
 
 **Correcting:** double-click a subtitle to change its text, or empty it to remove it. For a name that was misheard throughout, search for it (Ctrl+F) and choose **Replace all…**. Ctrl+Z takes

@@ -17,6 +17,8 @@ jobs:
       - run: python installer/build.py
       - name: Install, start and remove it
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = "Stop"
           function Run($file, $arguments) {
@@ -25,10 +27,18 @@ jobs:
           }
           $app = "$env:LOCALAPPDATA\Programs\EchoSub"
           $silent = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
-          Run (Get-Item dist/*-setup.exe).FullName $silent
+          $before = gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName'
+          if ($before) {
+            gh release download $before --pattern "*-setup.exe" --dir before
+            if ($LASTEXITCODE) { throw "The release before could not be downloaded" }
+            Run (Get-Item before/*-setup.exe).FullName $silent
+          }
+          Run (Get-Item dist/*-setup.exe).FullName "$silent /LANG=he"  # over the release before, like an update
           Run "$app\python\python.exe" "-I `"$app\EchoSub.pyw`" --check"
           $extra = Get-ChildItem $app -Recurse -Filter *.pyc | Where-Object { [IO.File]::ReadAllBytes($_.FullName)[4] -eq 0 }
           if ($extra) { throw "Written at the start: $($extra.Count) files" }
+          $version = & "$app\python\python.exe" -I -B -c "import sys; sys.path.insert(0, r'$app\src'); import echosub; print(echosub.__version__)"
+          if ("${{ github.ref_type }}" -eq "tag" -and "v$version" -ne "${{ github.ref_name }}") { throw "Installed $version instead of ${{ github.ref_name }}" }
           Run "$app\unins000.exe" $silent
           for ($i = 0; (Test-Path $app) -and $i -lt 60; $i++) { Start-Sleep 1 }
           if (Test-Path $app) { throw "Left behind: $(Get-ChildItem $app -Recurse -Name | Select-Object -First 5)" }
