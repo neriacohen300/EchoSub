@@ -77,16 +77,16 @@ def load(path: Path) -> Settings:
     """Anything missing, damaged or out of range falls back to its default."""
     settings = Settings()
     try:
-        saved = json.loads(path.read_text(encoding="utf-8"))
+        saved = json.loads(path.read_text(encoding="utf-8-sig"))  # some editors begin a file with a mark
     except FileNotFoundError:
         return settings
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, RecursionError) as e:
         log.warning("settings could not be read, using defaults: %s", e)
         return settings
     for f in fields(Settings):
         value = saved.get(f.name) if isinstance(saved, dict) else None
         kind = type(getattr(settings, f.name))
-        if kind is float and type(value) is int:
+        if kind is float and type(value) is int and abs(value) < 1e6:
             value = float(value)
         if type(value) is not kind or value not in CHOICES.get(f.name, (value,)):
             continue

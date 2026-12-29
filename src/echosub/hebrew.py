@@ -3,8 +3,6 @@
 TEXTS = {
     "EchoSub is already running.": "EchoSub כבר פועלת.",
     "with less precision, because the graphics card is short of memory": "בדיוק מופחת, כי לכרטיס המסך חסר זיכרון",
-    "the app has not played anything yet": "היישום עדיין לא השמיע דבר",
-    "the app is turned down in the Volume Mixer": "היישום מוחלש במערבל עוצמת הקול",
     "Unknown output": "פלט לא מוכר",
     "No sound output is available": "אין התקן פלט זמין לשמע",
     "the full-size speech model for about 100 languages": "מודל הדיבור בגודל מלא לכ-100 שפות",
@@ -127,6 +125,7 @@ TEXTS = {
         "אי אפשר להשתמש ב-{used}, כי משהו אחר כבר משתמש בו. בחרו מקשים אחרים.",
     "{used} cannot be used, because something else already has them. Choose other keys.":
         "אי אפשר להשתמש ב-{used}, כי משהו אחר כבר משתמש בהם. בחרו מקשים אחרים.",
+    "No speech was found in {name}.": "לא נמצא דיבור בקובץ {name}.",
     "Subtitles for {name} are ready. Save them below.": "הכתוביות של {name} מוכנות. שמרו אותן למטה.",
     "Subtitles for {count} files are ready. Save them all beside the files, or one by one.":
         "הכתוביות של {count} קבצים מוכנות. שמרו את כולן ליד הקבצים, או אחת אחת.",

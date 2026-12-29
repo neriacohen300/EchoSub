@@ -295,6 +295,8 @@ class BrowserSession:
     def receive(self, message: dict) -> dict:
         """A message of the extension. The answer says which piece of sound is wanted next, and whether the video should wait."""
         page, first, s = str(message["page"]), int(message["from"]), message["state"]
+        if not max(abs(s["time"]), abs(s["rate"])) < 1e9:
+            raise ValueError("time or speed")
         state = PlayerState(int(s["source"]), float(s["time"]), float(s["rate"]), bool(s["playing"]), float(s["at"]),
                             None if s["duration"] is None else float(s["duration"]),
                             bool(s.get("held")), bool(s.get("exempt")))

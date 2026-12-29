@@ -782,7 +782,9 @@ class ControlWindow(QWidget):
             return
         if self._file:
             if session and (session.finished or session.failed):
-                if session.finished:
+                if session.finished and not any(c.text.strip() for c in session.cues.all()):
+                    self._bad_files.append(tr("No speech was found in {name}.", name=self._file.name))
+                elif session.finished:
                     self._ready_files.append(self._file.name)
                 else:
                     self._bad_files.append(session.status())

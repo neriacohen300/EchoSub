@@ -17,6 +17,11 @@ LARGEST = 8_000_000  # bytes in one message
 ORIGINS = {f"chrome-extension://{e}" for e in EXTENSIONS}
 
 
+def _no_number(name: str):
+    """Python would read Infinity and NaN, which are not JSON and which nothing after this expects."""
+    raise ValueError(name)
+
+
 class BridgeServer:
     """`receive(message)` gets each message as a dict and returns the answer. `refused()` is called when our extension has no code or a wrong
     one. Both are called from several threads.
@@ -44,8 +49,8 @@ class BridgeServer:
                 if self.path == "/pair":
                     paired()
                 try:
-                    answer = json.dumps({"paired": True} if self.path == "/pair" else receive(json.loads(body))).encode()
-                except (ValueError, KeyError, TypeError) as e:
+                    answer = json.dumps({"paired": True} if self.path == "/pair" else receive(json.loads(body, parse_constant=_no_number))).encode()
+                except (ValueError, KeyError, TypeError, OverflowError) as e:
                     log.warning("message from the browser not understood: %s", type(e).__name__)
                     return self.send_error(400)
                 self.send_response(200)

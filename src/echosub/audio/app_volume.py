@@ -3,7 +3,7 @@
 Windows remembers an app's level even after the app or the PC restarts. So the original levels are written to a file before anything is
 changed, a separate guard process restores them if we crash, and whatever could not be restored stays in the file for later.
 
-The guard runs this file on its own, so it may use the standard library only:  app_volume.py guard PID FILE
+The guard runs this file on its own, so it may use the standard library only, and nothing of EchoSub:  app_volume.py guard PID FILE
 """
 
 import ctypes
@@ -17,8 +17,6 @@ import time
 from ctypes import POINTER, byref, c_float, c_int, c_long, c_uint, c_void_p, c_wchar_p
 from dataclasses import dataclass
 from pathlib import Path
-
-from ..texts import tr
 
 log = logging.getLogger(__name__)
 
@@ -200,10 +198,10 @@ class QuietedApp:
         restore(self._marker)
         mine = [e for e in mixer() if self._is_app(e)]
         if not mine:
-            raise LookupError(tr("the app has not played anything yet"))
+            raise LookupError("the app has not played anything yet")
         source = next((e for e in mine if e.playing), mine[0])
         if source.level < 0.05:
-            raise ValueError(tr("the app is turned down in the Volume Mixer"))
+            raise ValueError("the app is turned down in the Volume Mixer")
         self.original, self.pid = source.level, source.pid
         self._levels = {**pending(self._marker), **{e.id: e.level for e in mine}}
         _write(self._marker, self._levels)  # file and guard exist before anything is changed
