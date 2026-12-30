@@ -6,7 +6,9 @@ is imported, so that texts at the top of modules follow it too: another choice c
 
 import ctypes
 import json
+import locale
 import os
+import sys
 import unicodedata
 
 from .places import config_file
@@ -23,9 +25,11 @@ def wanted() -> str | None:
 
 
 def choose(code: str | None) -> str:
-    """What the user set; otherwise that of Windows."""
+    """What the user set; otherwise that of the system."""
     if code in LANGUAGES:
         return code
+    if sys.platform != "win32":
+        return "he" if (locale.getlocale()[0] or "").startswith("he") else "en"
     return "he" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == WINDOWS_HEBREW else "en"
 
 

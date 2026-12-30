@@ -1,8 +1,9 @@
 # Privacy
 
-This covers the EchoSub program for Windows and the EchoSub extension for Chrome and Brave. Last changed: 2026-12-28.
+This covers the EchoSub program for Windows and Linux and the EchoSub extension for Chrome and Brave. Last changed: 2026-12-29.
 
-**EchoSub has no server, no account, no advertising and no usage statistics. What you listen to is turned into text on your own PC and is not sent anywhere.**
+**EchoSub has no server, no account, no advertising and no usage statistics. What you listen to is turned into text on your own PC and is not sent anywhere,
+unless you yourself let another of your computers do that work.**
 
 ## The browser extension
 
@@ -19,7 +20,10 @@ It works only on youtube.com and does one thing: it gives the EchoSub program on
 ## The program
 
 - **Sound and transcripts** are kept in memory. A transcript is written to a file only if you save it, or turn on **Save every transcript**, which is off at first.
-- **Settings, logs and models** are in `%APPDATA%\EchoSub` and `%LOCALAPPDATA%\EchoSub`. Logs contain no text of what was said.
+- **Settings, logs and models** are in `%APPDATA%\EchoSub` and `%LOCALAPPDATA%\EchoSub`, on Linux in `~/.config/EchoSub` and `~/.local/share/EchoSub`. Logs contain no text of what was said.
+- **Two computers** (off at first): if you choose **Another computer** under **Run on**, the sound that EchoSub hears goes to that computer, and the words come back; to be translated, text goes there too.
+  You connect the two with a code. The connection is encrypted and is only accepted within your own network. The other computer keeps neither sound nor text. A computer that works for others answers
+  every EchoSub in its network that asks who does, with its name.
 - **The internet** is used only when you ask for it: to download models (huggingface.co) and NVIDIA's library (files.pythonhosted.org), and to look for updates (github.com).
   Those sites see your IP address, as with any download, and have their own privacy rules.
 - **Report a problem** sends nothing by itself. You see the whole text, can change it, and decide whether to post it on GitHub, where everyone can read it.

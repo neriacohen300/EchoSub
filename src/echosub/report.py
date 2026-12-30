@@ -8,6 +8,7 @@ import logging
 import os
 import platform
 import re
+import socket
 import subprocess
 import sys
 from dataclasses import asdict, fields
@@ -15,20 +16,22 @@ from pathlib import Path
 
 from . import __version__, catalog
 from .config import Settings
+from .far.identity import shown
 
 log = logging.getLogger(__name__)
 
 PAGE = "https://github.com/neriacohen300/EchoSub/issues/new"
 LINES = 200  # of the log
-PRIVATE = {"names", "pairing_code", "app", "screen", "output"}  # settings of which only is said whether they are set
-_CODE = re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+[^\\/\"'<>|:*?\r\n]+", re.IGNORECASE)
+PRIVATE = {"names", "pairing_code", "app", "screen", "output", "far_code", "far_address", "far_certificate"}  # settings of which only is said whether they are set
+_CODE = re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+[^\\/\"'<>|:*?\r\n]+|(?<![\w/])/home/[^/\"'<>|:*?\r\n]+", re.IGNORECASE)
 
 
 def hide(text: str, settings: Settings) -> str:
     """Without what tells who the user is. Paths keep the part that says something about EchoSub."""
     text = _CODE.sub("[user folder]", text)
     code = settings.pairing_code
-    for private, instead in ((os.environ.get("USERNAME"), "[user]"), (os.environ.get("COMPUTERNAME"), "[PC]"), (code, "[code]"),
+    for private, instead in (*((c, "[code]") for c in (settings.far_code, shown(settings.far_code), settings.far_certificate)), (settings.far_address, "[address]"),
+                             *((os.environ.get(n), "[user]") for n in ("USERNAME", "USER", "LOGNAME")), (os.environ.get("COMPUTERNAME"), "[PC]"), (socket.gethostname(), "[PC]"), (code, "[code]"),
                              (f"{code[:4]}-{code[4:]}" if code else "", "[code]"), *((n, "[name]") for n in settings.names.split(", ")),
                              (settings.app, "[app]"), (settings.app.removesuffix(".exe"), "[app]")):
         if private and len(private) > 1:
@@ -37,11 +40,16 @@ def hide(text: str, settings: Settings) -> str:
 
 
 def _windows() -> str:
+    if sys.platform != "win32":
+        return platform.platform()
     build = sys.getwindowsversion().build
     return f"{11 if build >= 22000 else 10}, build {build}"  # Windows 11 calls itself 10
 
 
 def _memory() -> str:
+    if sys.platform != "win32":
+        return f"{os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') / 2**30:.0f} GB"
+
     class Status(ctypes.Structure):
         _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong), *((n, ctypes.c_ulonglong) for n in "abcdefg")]
 
@@ -51,6 +59,9 @@ def _memory() -> str:
 
 
 def _processor() -> str:
+    if sys.platform != "win32":
+        found = re.search(r"model name\s*: (.*)", Path("/proc/cpuinfo").read_text())
+        return f"{found[1] if found else platform.machine()}, {os.cpu_count()} threads"
     import winreg
 
     try:
@@ -64,8 +75,9 @@ def _processor() -> str:
 def _card() -> str:
     """The NVIDIA card with its memory and driver."""
     try:
-        out = subprocess.run([Path(os.environ["SystemRoot"]) / "System32/nvidia-smi.exe", "--query-gpu=name,memory.total,driver_version", "--format=csv,noheader"],
-                             capture_output=True, text=True, timeout=5, creationflags=subprocess.CREATE_NO_WINDOW)
+        program, hidden = (Path(os.environ["SystemRoot"]) / "System32/nvidia-smi.exe", subprocess.CREATE_NO_WINDOW) if sys.platform == "win32" else ("nvidia-smi", 0)
+        out = subprocess.run([program, "--query-gpu=name,memory.total,driver_version", "--format=csv,noheader"],
+                             capture_output=True, text=True, timeout=5, creationflags=hidden)
         found = "; ".join(out.stdout.strip().splitlines()) if out.returncode == 0 else ""
     except (OSError, subprocess.TimeoutExpired):
         found = ""
@@ -97,7 +109,7 @@ def make(settings: Settings, models: Path, logs: Path, status: str = "", screens
         here = ", ".join(sorted(p.name for p in models.iterdir() if p.is_dir() and p.name in catalog.WHAT)) or "none"
     except OSError:
         here = "none"
-    facts = (("EchoSub", __version__), ("Windows", _windows()), ("Processor", _processor()), ("Memory", _memory()),
+    facts = (("EchoSub", __version__), ("System", _windows()), ("Processor", _processor()), ("Memory", _memory()),
              ("NVIDIA card", _card()), ("Screens", screens), ("Models here", here), ("Status", status))
     text = "\n".join(f"{name}: {value}" for name, value in facts if value)
     return hide(f"{text}\n\nSettings that were changed\n{_settings(settings)}\n\nLatest messages of the log\n{_log(logs)}\n", settings)

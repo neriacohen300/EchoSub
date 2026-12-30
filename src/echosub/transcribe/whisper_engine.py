@@ -1,8 +1,10 @@
 """faster-whisper with one general model, and special ones for some languages."""
 
+import ctypes
 import logging
 import os
 import site
+import sys
 import threading
 from pathlib import Path
 
@@ -54,13 +56,22 @@ library_folder: Path | None = None  # where EchoSub puts NVIDIA's library if it 
 
 def nvidia_folders() -> list[Path]:
     """Folders with NVIDIA's library."""
-    folders = [Path(packages) / "nvidia/cublas/bin" for packages in site.getsitepackages()]
-    return [f for f in (*folders, library_folder) if f and (f / "cublasLt64_12.dll").is_file()]
+    inside, name = ("bin", "cublasLt64_12.dll") if sys.platform == "win32" else ("lib", "libcublasLt.so.12")
+    folders = [Path(packages) / "nvidia/cublas" / inside for packages in site.getsitepackages()]
+    return [f for f in (*folders, library_folder) if f and (f / name).is_file()]
 
 
 def _add_nvidia_folders() -> None:
-    """CTranslate2 loads cuBLAS by name, so its folder must be on PATH before the first model loads."""
+    """CTranslate2 loads cuBLAS by name, so its folder must be on PATH before the first model loads. On Linux it must be loaded already."""
     for folder in nvidia_folders():
+        if sys.platform != "win32":
+            try:
+                for name in ("libcublasLt.so.12", "libcublas.so.12"):  # the second one needs the first
+                    ctypes.CDLL(str(folder / name), ctypes.RTLD_GLOBAL)
+                return
+            except OSError as e:
+                log.error("NVIDIA's library could not be loaded: %s", e)  # CTranslate2 will say so too
+                continue
         if str(folder) not in os.environ["PATH"]:
             os.add_dll_directory(str(folder))
             os.environ["PATH"] = str(folder) + os.pathsep + os.environ["PATH"]
@@ -141,7 +152,10 @@ class WhisperEngine:
 
     @property
     def latency(self) -> float:
-        name = self._path(self._language or DETECTOR).name
+        return self.latency_of(self._language)
+
+    def latency_of(self, language: str | None) -> float:
+        name = self._path(language or DETECTOR).name
         return LATENCY_SMALL.get(name, LATENCY["cpu"]) if self.device == "cpu" else LATENCY_FULL if full_size(name) else LATENCY["cuda"]
 
     def _path(self, language: str) -> Path:
@@ -218,7 +232,8 @@ class WhisperEngine:
     def _failed(self, what: str, e: RuntimeError) -> EngineError:
         return self._memory_error() if out_of_memory(e) else EngineError(tr("{what} failed: {problem}", what=what, problem=e))
 
-    def transcribe(self, audio: np.ndarray, language: str, context: str) -> list[Word]:
+    def transcribe(self, audio: np.ndarray, language: str, context: str, names: str | None = None) -> list[Word]:
+        """`names` in place of our own: another computer asks for its user."""
         before = prompt(context, language)
         added = SILENCE if before and before == STYLE.get(language) else 0.0
         if added:
@@ -229,7 +244,7 @@ class WhisperEngine:
             segments, _ = model.transcribe(
                 audio, language=language, beam_size=self._beam, word_timestamps=True, temperature=0.0,
                 condition_on_previous_text=False, initial_prompt=before,
-                hotwords=fitting(self.names, model) or None,
+                hotwords=fitting(self.names if names is None else names, model) or None,
             )
             return list(until_sliver(segments))  # the work happens while they are read
 

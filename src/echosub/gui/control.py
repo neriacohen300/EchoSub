@@ -1,53 +1,66 @@
 """The main window: Home to start and watch, the transcript, and the settings."""
 
 import logging
+import sys
 import threading
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QStandardPaths, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QStandardPaths, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
-from .. import catalog
+from .. import catalog, desktop
 from ..audio.devices import OutputDevice
+from ..far.together import Computers
 from ..bridge.pairing import shown as shown_code
-from ..config import KEYS, LIMITS, NAMES_LETTERS, Settings, tidy_names
+from ..config import KEYS, LIMITS
+from ..config import MODES as POSSIBLE
+from ..config import NAMES_LETTERS, Settings, tidy_names
 from ..languages import FIRST, NAMES, RIGHT_TO_LEFT, TARGETS
 from ..modes.measures import Measures
-from ..modes.windows import Window
-from ..overlay.window import SubtitleWindow
+from ..overlay.window import SubtitleWindow, know_all_letters
 from ..subtitles.keeper import Keeper
 from ..subtitles.transcript import Transcript
 from ..texts import LANGUAGE, LANGUAGES, aligned, choose, tr
 from .design import DesignDialog
 from .guide import GuideDialog
+from .computers import ComputersPart, side_by_side
 from .parts import CalmWheel, Cards, KeyButton, Row, Tick, Tile, heading, icon, scrolling
 from .report import ReportDialog, screens
 from .style import STYLE, dark_palette
 from .transcript import TranscriptPage
 from .update import UpdateRow
 
+if TYPE_CHECKING:
+    from ..modes.windows import Window
+
 log = logging.getLogger(__name__)
 
 REFRESH_MS = 33
 TRANSCRIPT_MS = 500
 APPS_MS = 2000  # between looks at which apps have sound
-DEVICES = ((tr("Automatic"), "auto"), (tr("Graphics card (NVIDIA)"), "cuda"), (tr("Processor"), "cpu"))
+DEVICES = ((tr("Automatic"), "auto"), (tr("Graphics card (NVIDIA)"), "cuda"), (tr("Processor"), "cpu"), (tr("Another computer"), "far"))
 GENERAL = ((tr("Automatic"), "auto"), (tr("Whisper large-v3, full size, slower"), "whisper-large"), (tr("Whisper large-v3 turbo"), "stock-turbo"),
            (tr("Whisper small"), "whisper-small"), (tr("Whisper base, quickest"), "whisper-base"))
 HEBREW = ((tr("Automatic"), "auto"), (tr("ivrit.ai large-v3, full size, slower"), "ivrit-large"), (tr("ivrit.ai large-v3 turbo"), "ivrit-turbo"))
 MODES = ((tr("Live"), tr("Nothing delayed"), "live"), ("YouTube", tr("Subtitles on time"), "browser"), (tr("Delay an app's sound"), tr("Podcasts, radio"), "delayed"),
-         (tr("Delay a window"), tr("Picture and sound"), "mirror"))
+         (tr("Delay a window"), tr("Picture and sound"), "mirror"), (tr("Another computer"), tr("Show its subtitles here"), "watch"))
+MODES = tuple(m for m in MODES if m[2] in POSSIBLE)
 PAGES = (("home", tr("Home"), "\uE80F"), ("transcript", tr("Transcript"), "\uE8A5"), ("settings", tr("Settings"), "\uE713"))  # with their glyphs in Windows' icon font
+WINDOWS = sys.platform == "win32"
 KEY_NAMES = {"key_start": tr("Start or stop"), "key_hide": tr("Hide or show subtitles"), "key_smaller": tr("Smaller letters"), "key_larger": tr("Larger letters")}
 KEY_RULE = tr("Use an F key with Ctrl or Alt, or another key with two of Ctrl, Alt and Shift.")
 KEY_HELP = tr("They also work while another program is in front. Click one and press the new keys. Delete removes it, Esc leaves it as it was.")
 SIZE_STEP = 2  # points
 SAVE_EVERY = 30_000  # ms between two savings of a transcript that grows
 REST_AFTER = 10 * 60_000  # ms without a session after which the models leave the memory. Loading them again takes some seconds
+WATCH = "watch"
 NOTES = {
+    WATCH: tr("Shows the subtitles of another computer in your network, at the same moment as there. EchoSub has to run there too, with \"Let other computers use this one\" "
+              "and \"Show them the subtitles of this one\" turned on under Settings. Nothing is heard or recognized here."),
     "live": tr("Subtitles appear about 2 to 3 seconds after the speech. The sound and the video are not delayed."),
     "browser": tr("Subtitles are made from sound the browser has already loaded, so they are on time. Needs the "
                "EchoSub extension in Brave or Chrome; the setup guide, under Settings, helps you to add it."),
@@ -57,6 +70,13 @@ NOTES = {
               "hear what they do only after the delay. The app is turned down in the Windows Volume Mixer until you stop. Protected video, "
               "such as Netflix, stays black."),
 }
+if sys.platform != "win32":  # there the sound is moved to a hidden output instead
+    NOTES["delayed"] = tr("You hear the app late, with subtitles on time. Its video is NOT delayed and runs ahead, so this suits podcasts, radio and other sound.")
+    NOTES["mirror"] = tr("A copy of the window covers it, with picture and sound late and subtitles on time. Clicks and keys still work, but you see and "
+                         "hear what they do only after the delay. Protected video, such as Netflix, stays black.")
+    if desktop.wayland():
+        NOTES["mirror"] += tr(" Wayland shows EchoSub only windows of programs that run through X11. A browser that was closed and then started with "
+                              "{command} is one of them.", command="brave-browser --ozone-platform=x11")
 BEST_EFFORT = {"cuda": 7, "stock-turbo": 20, "ivrit-turbo": 20, "whisper-small": 15, "whisper-base": 12}  # s; below this, long phrases cannot be ready in time
 BEST_EFFORT_NOTE = tr(" With a delay under {} seconds, subtitles are short and some may come late.")
 ON_PROCESSOR = {
@@ -71,6 +91,7 @@ TOO_SLOW = tr(" Full-size speech models are too slow for the processor, so a sma
 NOT_WAITING = tr(" Videos do not wait, so their first seconds, or those after a far skip, may have none.")
 TV = tr("At most two short lines, and a dash where another person starts to speak.\nWhen people talk quickly or together, some dashes are missing or wrong.")
 TRANSLATING = tr(" Translations are made on this PC and can contain mistakes.")
+TRANSLATING_FAR = tr(" Translations can contain mistakes.")
 
 NEXT_START = {"en": "Close EchoSub and open it again to see it in English.", "he": "\u200fסגרו את EchoSub ופתחו אותה שוב כדי לראות אותה בעברית."}  # for those who do not know the other
 
@@ -112,24 +133,29 @@ class ControlWindow(QWidget):
 
     key_pressed = Signal(str)  # from any thread
 
+    _fitted = False
+
     def __init__(self, settings: Settings, save: Callable[[], None], overlay: SubtitleWindow, new_session: Callable,
-                 apps: Callable[[], dict[str, bool]] = dict, windows: Callable[[], list[Window]] = list,
+                 apps: Callable[[], dict[str, bool]] = dict, windows: "Callable[[], list[Window]]" = list,
                  remark: Callable[[], str] = str, ready: Callable[[str | None], bool] = lambda heard: True,
                  wanted: Callable[[], str | None] = lambda: None, updates: Path = Path(),
                  needs: Callable[[], tuple[str, int]] = lambda: ("", 0), extension: Path = Path(),
                  report: Callable[[str, str], str] = lambda status, screens: "", outputs: Callable[[], list[OutputDevice]] = list,
-                 use_keys: Callable[[dict[str, str]], set[str]] = lambda keys: set(),
-                 new_file: Callable[[Settings, Path], object] | None = None, rest: Callable[[], None] = lambda: None):
+                 use_keys: Callable[[dict[str, str]], set[str]] | None = lambda keys: set(),
+                 new_file: Callable[[Settings, Path], object] | None = None, rest: Callable[[], None] = lambda: None,
+                 computers: Computers | None = None):
         super().__init__()
         self._settings, self._save, self._overlay, self._new_session = settings, save, overlay, new_session
         self._apps, self._windows, self._remark = apps, windows, remark
         self._session = None
         self._stopping: threading.Thread | None = None
+        self._leave = computers.leave if computers else lambda: None
+        self._share = computers.show if computers else lambda lines, running: None
         self._start_again = self._asking = False
         self._ready, self._wanted, self._heard = ready, wanted, None
         self._needs, self._extension, self.guide = needs, extension, None
         self._report, self.report = report, None
-        self._outputs, self._use_keys, self._closing = outputs, use_keys, False
+        self._outputs, self._use_keys, self._closing = outputs, use_keys, False  # keys: None where the system has none
         self.transcript = Transcript()
         self._recorded, self._recorded_mode = None, ""  # the latest session, also after it was stopped
         self.transcript_page = TranscriptPage(self.transcript)
@@ -204,7 +230,7 @@ class ControlWindow(QWidget):
         self.code.setFocusProxy(code_text)
         self.wait = Tick(checked=settings.wait_for_subtitles)
         self.wait.toggled.connect(self._wait_changed)
-        self.interface = filled([(tr("Same as Windows"), ""), *((name, code) for code, name in LANGUAGES.items())], settings.interface)
+        self.interface = filled([(tr("Same as Windows") if WINDOWS else tr("Same as the system"), ""), *((name, code) for code, name in LANGUAGES.items())], settings.interface)
         self.interface.currentIndexChanged.connect(self._interface_changed)
         self.interface_note = QLabel(objectName="note", wordWrap=True)
         self.interface_note.hide()
@@ -224,6 +250,18 @@ class ControlWindow(QWidget):
             button.listening.connect(self._key_listening)
             button.refused.connect(lambda: self.keys_note.setText(KEY_RULE))
         self.keys_note = QLabel(KEY_HELP, objectName="note", wordWrap=True)
+        self.menu = Tick(checked=not WINDOWS and desktop.in_menu())
+        self.menu.toggled.connect(self._menu_changed)
+        self.menu_note = QLabel(objectName="note", wordWrap=True)
+        self.menu_note.hide()
+        self.at_start = Tick(checked=desktop.starts_with_computer())
+        self.at_start.toggled.connect(self._at_start_changed)
+        self.at_start_note = QLabel(tr("This could not be changed. Details are in the log."), objectName="note", wordWrap=True)
+        self.at_start_note.hide()
+
+        self.computers = ComputersPart(settings, save, computers, ready) if computers else None
+        if self.computers:
+            self.computers.changed.connect(self._far_changed)
 
         self.pages, self.nav = QStackedWidget(), {}
         self._calm = CalmWheel(self)
@@ -236,7 +274,7 @@ class ControlWindow(QWidget):
         self.home = scrolling(home)
         for (name, text, glyph), page in zip(PAGES, (self.home, self.transcript_page, scrolling(options))):
             self.pages.addWidget(page)
-            self.nav[name] = link = QPushButton(icon(glyph), text, objectName="nav", checkable=True)
+            self.nav[name] = link = QPushButton(icon(name, glyph), text, objectName="nav", checkable=True)
             link.toggled.connect(lambda on, p=page: on and self._turn_to(p))
             group.addButton(link)
             links.addWidget(link)
@@ -295,11 +333,16 @@ class ControlWindow(QWidget):
         line.setSpacing(12)
         line.addWidget(self.extension_state)
         line.addWidget(show_code)
+        self.other_state = QLabel()
+        type_code = QPushButton(tr("Enter code"))
+        type_code.clicked.connect(lambda: self.computers and self.show_page("settings", self.computers.far_code))
+        other = side_by_side(self.other_state, type_code)
         rows = {name: Row(text, control, tip) for name, text, control, tip in (
             ("app", tr("&App"), self.app, ""), ("window", tr("&Window"), self.window_box, ""), ("delay", tr("&Delay"), self.delay, ""), ("shift", tr("&Picture"), self.shift, ""),
-            ("extension", tr("Browser extension"), extension, ""), ("language", tr("Spoken &language"), self.language, ""), ("target", tr("&Translate to"), self.target, ""),
+            ("extension", tr("Browser extension"), extension, ""), ("other", tr("Other computer"), other, ""), ("language", tr("Spoken &language"), self.language, ""), ("target", tr("&Translate to"), self.target, ""),
             ("tv", tr("T&V captions"), self.tv, TV))}
-        self._only_in = {rows["app"]: ("delayed",), rows["window"]: ("mirror",), rows["delay"]: ("delayed", "mirror"), rows["shift"]: ("mirror",), rows["extension"]: ("browser",)}
+        self._only_in = {rows["app"]: ("delayed",), rows["window"]: ("mirror",), rows["delay"]: ("delayed", "mirror"), rows["shift"]: ("mirror",), rows["extension"]: ("browser",), rows["other"]: (WATCH,),
+                         **{rows[name]: tuple(m for m in POSSIBLE if m != WATCH) for name in ("language", "target", "tv")}}
         self.behind = Tile(tr("Behind the speech"), tr("How long after the words their subtitles come."))
         self.ahead = Tile(tr("Ready ahead"), tr("YouTube: how much of the video already has subtitles. Delayed sound: how much is held back."))
         self.works_on, self.listens_to = Tile(tr("Works on")), Tile(tr("Listens to"))
@@ -350,6 +393,7 @@ class ControlWindow(QWidget):
                 ("EchoSub", (Row(tr("Language of this &window"), self.interface), self.interface_note)),
                 (tr("Speech"), (self.hebrew_row, self.model_row, Row(tr("&Run on"), self.device),
                             Row(tr("&Sound device for Live"), self.output, tr("What Live listens to. The other uses take the sound of one app or of YouTube.")), Row(tr("&Names"), self.names))),
+                *(((tr("Two computers"), (self.computers,)),) if self.computers else ()),
                 (tr("Subtitles"), (Row(tr("Font, colors, background, size"), self.design), Row(tr("Position on the screen"), self.move_button),
                                Row(tr("Show the &original with a translation"), self.both),
                                Row(tr("Save every &transcript"), self.save_all, tr("As SRT files in the folder EchoSub in your documents, while subtitles run and when you close EchoSub")))),
@@ -357,13 +401,48 @@ class ControlWindow(QWidget):
                                  "Pressing play goes on at once. Advertisements and live streams never wait.")), Row(tr("&Code for the extension"), self.code))),
                 (tr("Shortcut keys"), (Row(KEY_NAMES["key_start"], self.keys["key_start"]), Row(KEY_NAMES["key_hide"], self.keys["key_hide"]),
                                    Row(tr("Smaller or larger letters"), sizes), self.keys_note)),
+                (tr("This computer"), (Row(tr("Start EchoSub with the com&puter"), self.at_start, tr("Its window is then minimized. Useful on a computer that works for others.")), self.at_start_note,
+                                   *(() if WINDOWS else (Row(tr("Show EchoSub in the &menu of programs"), self.menu), self.menu_note)))),
                 (tr("Help"), (help_line, self.update_row))):
+            if title == tr("Shortcut keys") and not self._use_keys:
+                parts = self._keys_of_desktop()
             box.addWidget(heading(title))
             for part in parts:
                 box.addWidget(part) if isinstance(part, QWidget) else box.addLayout(part)
         box.addStretch(1)
         self._calm.watch(page)
         return page
+
+    @staticmethod
+    def _keys_of_desktop() -> tuple[QWidget, ...]:
+        """Where programs cannot have shortcut keys, the desktop can still call EchoSub."""
+        note = QLabel(tr("This desktop (Wayland) gives programs no shortcut keys. It can call EchoSub instead: add a shortcut in its own keyboard settings, with one of these commands."),
+                      objectName="note", wordWrap=True)
+        rows = []
+        for word, name in (("start", "key_start"), ("hide", "key_hide"), ("smaller", "key_smaller"), ("larger", "key_larger")):
+            text = QLineEdit(desktop.command("--press", word), readOnly=True, accessibleName=KEY_NAMES[name])
+            text.setMinimumWidth(320)
+            text.setCursorPosition(0)
+            rows.append(Row(KEY_NAMES[name], text))
+        return note, *rows
+
+    def _at_start_changed(self, on: bool) -> None:
+        try:
+            desktop.start_with_computer(on)
+            self.at_start_note.hide()
+        except OSError as e:
+            log.warning("starting with the computer: %s", e)
+            self.at_start_note.show()
+
+    def _menu_changed(self, on: bool) -> None:
+        try:
+            desktop.add_to_menu() if on else desktop.remove_from_menu()
+        except OSError as e:
+            log.warning("the menu entry: %s", e)
+            self.menu_note.setText(tr("The menu entry could not be changed. Details are in the log."))
+            self.menu_note.show()
+        else:
+            self.menu_note.hide()
 
     def show_page(self, name: str, part: QWidget | None = None) -> None:
         self.nav[name].setChecked(True)
@@ -391,6 +470,8 @@ class ControlWindow(QWidget):
 
     def _try_keys(self) -> None:
         """Another program may have a key already. Then the button and the text below say so."""
+        if not self._use_keys:
+            return
         keys = {name: getattr(self._settings, name) for name in KEYS}
         taken = self._use_keys(keys)
         for name, button in self.keys.items():
@@ -404,7 +485,15 @@ class ControlWindow(QWidget):
         """A shortcut key was pressed, perhaps over a full-screen video. Says what it did, because this window may not be seen."""
         if self._closing:
             return
-        if QApplication.activeModalWidget():
+        if name == "show":  # EchoSub was started a second time
+            if QGuiApplication.platformName() == "xcb" and self.isVisible():
+                desktop.bring_forward(int(self.winId()))  # and nothing from Qt: with both, GNOME often minimized the window again at once
+                return
+            self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+            self.show()
+            self.raise_()
+            self.activateWindow()
+        elif QApplication.activeModalWidget():
             self._overlay.say(tr("EchoSub has a window open that needs you first"))
         elif name == "key_start":
             running = self._session is not None
@@ -472,7 +561,7 @@ class ControlWindow(QWidget):
     def _begin(self, goes_on: bool = False) -> None:
         self._asking = True  # a dialog may be open now, while the timers go on
         try:
-            if not self._ready(self._heard):
+            if not (self._settings.mode == WATCH and not self._file) and not self._ready(self._heard):  # to watch, no model is needed
                 return
         finally:
             self._asking = False
@@ -483,6 +572,8 @@ class ControlWindow(QWidget):
         self._rest_timer.stop()
         self._session = self._new_file(self._settings, self._file) if self._file else self._new_session(self._settings, self._chosen_window())
         self._recorded, self._recorded_mode = self._session, self._settings.mode
+        if not self._file:
+            know_all_letters()
         self._session.start()
         self.refresh()
 
@@ -523,6 +614,7 @@ class ControlWindow(QWidget):
 
     def _stop(self) -> None:
         session, self._session = self._session, None
+        self._leave()
         self._stopping = threading.Thread(target=session.stop, name="stop-session")
         self._stopping.start()
         self.refresh()
@@ -534,8 +626,28 @@ class ControlWindow(QWidget):
 
     def _device_changed(self) -> None:
         self._settings.device = self.device.currentData()
+        if self.computers:
+            self.computers.refresh()
         self._show_mode()
         self._changed()
+
+    @property
+    def busy(self) -> bool:
+        return self._session is not None
+
+    @property
+    def reading(self) -> bool:
+        """A file is being worked on: no sound plays, so nothing else keeps the computer awake."""
+        return self._file is not None
+
+    @property
+    def watching(self) -> bool:
+        """Nothing plays here, but the subtitles are to be seen all the time."""
+        return self._session is not None and self._file is None and self._settings.mode == WATCH
+
+    def _far_changed(self) -> None:
+        if self._settings.device == "far" or self._settings.mode == WATCH:
+            self._changed()
 
     def _output_changed(self) -> None:
         self._settings.output = self.output.currentData()
@@ -625,6 +737,9 @@ class ControlWindow(QWidget):
             row.setVisible(mode in modes)
         self.model_row.setVisible(self._settings.language != "he")
         self.hebrew_row.setVisible(self._settings.language in ("auto", "he"))
+        if mode == WATCH:
+            self.note.setText(NOTES[mode])
+            return self._fit()
         note, speed = NOTES[mode], "cuda"
         if catalog.device(self._settings) == "cpu":
             speed = (catalog.hebrew if self._settings.language == "he" else catalog.general)(self._settings)
@@ -634,25 +749,43 @@ class ControlWindow(QWidget):
         if catalog.too_slow(self._settings):
             note += TOO_SLOW
         if self._settings.translate_to:
-            note += TRANSLATING
+            note += TRANSLATING_FAR if self._settings.device == "far" else TRANSLATING
         if mode == "browser" and not self._settings.wait_for_subtitles:
             note += NOT_WAITING
         self.note.setText(note)
         self._fit()
 
+    def show_minimized(self) -> None:
+        """With its height already right: GNOME minimizes a window again that changes its size just after it was opened."""
+        for _ in range(2):  # text may need fewer lines once there is no scroll bar
+            self.grab()  # lays out everything, though nothing is seen yet
+            self._grow(40)
+        self._fitted = QGuiApplication.platformName() == "xcb"
+        self.showMinimized()
+
     def _fit(self) -> None:
         """Makes the window high enough for all of Home, as far as the screen has room; then the page scrolls."""
-        if not self.isVisible() or self.isMaximized() or self.isFullScreen():
+        if not self.isVisible() or self.isMinimized() or self.isMaximized() or self.isFullScreen():
             return
+        self._fitted = True
+        if self._grow(self.frameGeometry().height() - self.height()):
+            room = self.screen().availableGeometry()
+            if (below := self.frameGeometry().bottom() - room.bottom()) > 0:
+                self.move(self.x(), max(room.top(), self.y() - below))
+
+    def _grow(self, frame: int) -> bool:
         page, room = self.home.widget(), self.screen().availableGeometry()
         page.layout().activate()
         width = self.pages.width() - self.home.verticalScrollBar().sizeHint().width()  # with a bar text may need one more line, and then the bar would stay
         lacking = page.layout().totalHeightForWidth(width) - self.pages.height()
         if lacking > 0:
-            frame = self.frameGeometry().height() - self.height()
             self.resize(self.width(), min(self.height() + lacking, room.height() - frame))
-            if (below := self.frameGeometry().bottom() - room.bottom()) > 0:
-                self.move(self.x(), max(room.top(), self.y() - below))
+        return lacking > 0
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and not self._fitted:  # it started minimized
+            QTimer.singleShot(0, self, self._fit)
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -662,7 +795,7 @@ class ControlWindow(QWidget):
         """Keep the list of sound devices current. A chosen one that is away stays chosen, and Live waits for it."""
         if self.output.view().isVisible():
             return
-        shown, chosen = [(tr("The one Windows uses"), ""), *((d.name, d.id) for d in self._outputs())], self._settings.output
+        shown, chosen = [(tr("The one Windows uses") if WINDOWS else tr("The one the system uses"), ""), *((d.name, d.id) for d in self._outputs())], self._settings.output
         if chosen not in [code for _, code in shown]:
             shown.append((tr("Chosen device, not connected"), chosen))
         if shown != [(self.output.itemText(i), self.output.itemData(i)) for i in range(self.output.count())]:
@@ -679,6 +812,8 @@ class ControlWindow(QWidget):
             return self._file.name
         if mode == "browser":
             return "YouTube"
+        if mode == WATCH:
+            return "–"
         if mode == "live":
             if self._settings.output:
                 return self.output.currentText()
@@ -690,8 +825,14 @@ class ControlWindow(QWidget):
         m = session.measures() if session and not session.failed else Measures()
         self.behind.show_value("–" if m.behind is None else tr("On time") if m.behind < 0.05 and self._settings.mode != "live" else tr("{seconds:.1f} s", seconds=m.behind))
         self.ahead.show_value(tr("{seconds:.0f} s", seconds=m.ahead) if m.ahead is not None else tr("Not in Live") if self._settings.mode == "live" else "–")
-        self.works_on.show_value(tr("Graphics card") if catalog.device(self._settings) == "cuda" else tr("Processor"))
+        if self._settings.mode == WATCH:
+            text = tr("Its code is missing") if not self._settings.far_code else getattr(session, "name", "") or tr("Checked after Start")
+            if text != self.other_state.text():
+                self.other_state.setText(text)
+        self.works_on.show_value(tr("Another computer") if self._settings.mode == WATCH and not self._file else {"cuda": tr("Graphics card"), "cpu": tr("Processor"), "far": tr("Another computer")}[catalog.device(self._settings)])
         self.listens_to.show_value(self._listens())
+        if self.computers:
+            self.computers.refresh()
         old = bool(self._settings.mode == "browser" and session and session.extension and session.outdated)
         self.extension_hint.setVisible(old)
         if self._settings.mode == "browser":
@@ -723,7 +864,7 @@ class ControlWindow(QWidget):
             wanted.append(chosen)  # not here now; Start says so
         elif not chosen and wanted:
             chosen = self._settings.app = wanted[0]
-        shown = [(app_name(exe) + (", playing" if found.get(exe) else ""), exe) for exe in wanted]
+        shown = [(tr("{name}, playing", name=app_name(exe)) if found.get(exe) else app_name(exe), exe) for exe in wanted]
         if shown != [(self.app.itemText(i), self.app.itemData(i)) for i in range(self.app.count())]:
             self.app.blockSignals(True)
             self.app.clear()
@@ -736,7 +877,7 @@ class ControlWindow(QWidget):
         self._overlay.set_moving(moving)
         self.move_button.setText(tr("Done moving") if moving else tr("Move"))
 
-    def _chosen_window(self) -> Window | None:
+    def _chosen_window(self) -> "Window | None":
         return self.window_box.currentData() if self._settings.mode == "mirror" else None
 
     def _look_for_windows(self) -> None:
@@ -805,6 +946,7 @@ class ControlWindow(QWidget):
         self._show_last(lines)
         self._show_numbers()
         failed = bool(session and session.failed)
+        self._share(lines, session is not None and not failed and not self._file and self._settings.mode != WATCH)  # what comes from there does not go on to others
         text = session.status() if session else tr("Stopping…") if self._stopping else tr("Stopped")
         if session and not failed and (remark := self._remark()):
             text += f" ({remark})"
@@ -812,7 +954,7 @@ class ControlWindow(QWidget):
             text += tr(" (subtitles hidden)")
         self.status.setText(aligned(text))
         self.start.setText(tr("Stop") if session else tr("Start"))
-        ready = {"live": True, "browser": True, "delayed": bool(self._settings.app), "mirror": self._chosen_window() is not None}[self._settings.mode]
+        ready = {"live": True, "browser": True, "delayed": bool(self._settings.app), "mirror": self._chosen_window() is not None, WATCH: bool(self._settings.far_code)}[self._settings.mode]
         self.start.setEnabled(self._stopping is None and not self._asking and (session is not None or ready))
         self.guide_button.setEnabled(self.start.text() == tr("Start") and self._stopping is None and not self._asking)  # both would use the browser connection
         mark(self.start, "running", bool(session))
@@ -839,4 +981,5 @@ class ControlWindow(QWidget):
 
     def _stop_and_wait(self) -> None:
         session, self._session = self._session, None
+        self._leave()
         session.stop()

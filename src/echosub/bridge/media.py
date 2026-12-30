@@ -89,7 +89,7 @@ class MediaAudio:
         with self._lock:
             self._spans.remove(start, end)
             for block in list(self._blocks):
-                if start <= block * self.BLOCK and (block + 1) * self.BLOCK <= end:
+                if not any(a < (block + 1) * self.BLOCK and b > block * self.BLOCK for a, b in self._spans.all):
                     del self._blocks[block]
 
 
@@ -148,7 +148,7 @@ class PartDecoder:
                         continue
                     at = round((frame.time + self._offset) * RATE)
                     if resampler is None or abs(at - expected) > JOINED:
-                        resampler = av.AudioResampler(format="flt", layout="mono", rate=RATE)
+                        resampler = av.AudioResampler(format="flt", layout="mono", rate=RATE, threads=1)  # by itself it starts one for each core, and they live on until Python tidies up
                         position = expected = at
                         if self._begins:
                             self._begins(at)

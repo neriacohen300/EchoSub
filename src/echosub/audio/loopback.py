@@ -1,13 +1,18 @@
 """Captures what an output device, or one app, is playing."""
 
 import logging
+import sys
 import threading
 import time
 from collections.abc import Callable
 from enum import Enum
 
-import capture_system_or_process_audio as cspa
 import numpy as np
+
+if sys.platform == "win32":
+    import capture_system_or_process_audio as cspa
+else:
+    from . import pulse as cspa
 
 from .source import CHANNELS, RATE, AudioBlock, Sink
 

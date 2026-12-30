@@ -3,8 +3,8 @@
 import ctypes
 import logging
 import logging.handlers
-import os
 import sys
+import time
 import traceback
 from pathlib import Path
 
@@ -12,22 +12,21 @@ from PySide6.QtCore import QLockFile, QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from . import catalog, config, report, updates
-from .audio import app_volume
+from . import calls, catalog, config, desktop, report, updates
 from .audio.devices import DeviceWatcher
 from .audio.loopback import LoopbackSource
+from .awake import Awake
 from .bridge import pairing
+from .far.together import Computers, own
 from .gui.control import ControlWindow, app_name
 from .gui.download import DownloadDialog
 from .gui.style import speak, use_dark
-from .hotkeys import Hotkeys
 from .modes.browser import BrowserSession
-from .modes.delayed import DelayedSession
 from .modes.file import FileSession
 from .modes.live import LiveSession
-from .modes.mirror import MirrorSession
-from .modes.windows import Window, list_windows
+from .modes.watch import WatchSession
 from .overlay.window import SubtitleWindow
+from .places import data_path
 from .texts import tr
 from .transcribe import whisper_engine
 from .transcribe.download import LIBRARY, arrived, missing
@@ -35,8 +34,26 @@ from .transcribe.speakers import SpeakerChanges
 from .transcribe.whisper_engine import WhisperEngine
 from .translate.engine import Translation, Translator
 
+if sys.platform == "win32":
+    from .audio import app_volume
+    from .hotkeys import Hotkeys
+    from .modes.windows import Window, list_windows
+else:
+    from .audio import held as app_volume
+
+    if "mirror" in config.MODES:
+        from .modes.x11_windows import Window, list_windows
+    else:
+        list_windows = list
+if "delayed" in config.MODES:
+    from .modes.delayed import DelayedSession
+if "mirror" in config.MODES:
+    from .modes.mirror import MirrorSession
+
 log = logging.getLogger(__name__)
 
+PAUSE = 300.0  # s without work for other computers, after which this one may fall asleep
+REST = 600.0  # s without work for other computers, after which the models may leave the memory
 APP_ID = "EchoSub"  # also in installer/echosub.iss
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -45,10 +62,6 @@ def models_folder() -> Path:
     """Beside the program if there is such a folder. Otherwise with the user's data, so that updating the program does not remove gigabytes."""
     own = ROOT / "models"
     return own if own.is_dir() else data_path() / "models"
-
-
-def data_path() -> Path:
-    return Path(os.environ.get("ECHOSUB_DATA") or Path(os.environ["LOCALAPPDATA"]) / "EchoSub")
 
 
 FOLDER = models_folder()
@@ -86,20 +99,55 @@ def check(control: ControlWindow) -> None:
     QTimer.singleShot(0, control.close)  # only once the event loop runs, or nothing would end it
 
 
+def extension_folder() -> Path:
+    try:
+        return desktop.extension()
+    except OSError as e:
+        log.warning("the browser extension could not be copied: %s", e)
+        return ROOT / "extension"
+
+
+def shortcut_keys(pressed):
+    """None where programs cannot have any."""
+    if sys.platform == "win32":
+        return Hotkeys(pressed)
+    if desktop.wayland() or not desktop.x11():
+        return None
+    from .x11_keys import Hotkeys as Keys
+
+    try:
+        return Keys(pressed)
+    except OSError as e:
+        log.warning("no shortcut keys: %s", e)
+        return None
+
+
 def main() -> int:
-    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)  # its own entry in the taskbar, not Python's
+    if "--press" in sys.argv:
+        return not calls.call(data_folder(), sys.argv[-1])
+    if sys.platform == "win32":
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)  # its own entry in the taskbar, not Python's
+    desktop.prepare()
     app = QApplication(sys.argv[:1])
     app.setWindowIcon(QIcon(str(Path(__file__).parent / "gui/echosub.ico")))
     app.setApplicationName("EchoSub")
+    if sys.platform != "win32":
+        app.setDesktopFileName(desktop.ENTRY)
     use_dark(app)
     speak(app)
     folder = data_folder()
     start_logging(folder / "logs")
     lock = QLockFile(str(folder / "running.lock"))
     if not lock.tryLock(100):  # a second copy would load the models twice and fill the graphics card
-        QMessageBox.information(None, "EchoSub", tr("EchoSub is already running."))
+        if "--minimized" in sys.argv:  # nobody asked for the window
+            return 1
+        if sys.platform == "win32":
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)  # Windows gives this right to the program that was just started, which is this one
+        if not calls.call(folder, "show"):
+            QMessageBox.information(None, "EchoSub", tr("EchoSub is already running."))
         return 1
-    ctypes.windll.kernel32.CreateMutexW(None, False, APP_ID)  # tells the installer that EchoSub is running; Windows removes it at the end
+    if sys.platform == "win32":
+        ctypes.windll.kernel32.CreateMutexW(None, False, APP_ID)  # tells the installer that EchoSub is running; Windows removes it at the end
     whisper_engine.library_folder = FOLDER / LIBRARY
     updates.tidy(folder / "updates")
     path = config.config_file()
@@ -113,37 +161,50 @@ def main() -> int:
     app.setQuitOnLastWindowClosed(True)
     marker = folder / "volumes.json"
 
+    computers = Computers(settings, lambda: config.save(settings, path), engine, translator, FOLDER, folder / "computer.json")
+    mine = own(settings)
+    engine.use(catalog.device(mine), catalog.speech_models(mine, FOLDER))  # others may ask before a session of our own
+    translator.use(catalog.device(mine), catalog.translation_quality(mine))
+
     def prepared(s: config.Settings):
-        """The language, translation and speaker model of a new session, after the engine was told what is wanted."""
-        language = None if s.language == "auto" else s.language
+        """The engine, language, translation and speaker model of a new session, after the engine was told what is wanted."""
+        language, tv = None if s.language == "auto" else s.language, speakers if s.tv_captions else None
         device = catalog.device(s)  # the session before has ended
+        if device == "far":
+            far, far_translator = computers.models(s.names)
+            return far, language, Translation(far_translator, s.translate_to, s.show_original) if s.translate_to else None, tv
         engine.use(device, catalog.speech_models(s, FOLDER), language)
         engine.names = s.names
         translator.use(device, catalog.translation_quality(s))
         translate = Translation(translator, s.translate_to, s.show_original) if s.translate_to else None
-        if not translate:
+        if not translate and not computers.clients:
             translator.free()
-        return language, translate, speakers if s.tv_captions else None
+        return engine, language, translate, tv
 
     def new_file(s: config.Settings, file: Path):
-        language, translate, tv = prepared(s)
-        return FileSession(engine, language, file, translate=translate, tv=tv)
+        work, language, translate, tv = prepared(s)
+        return FileSession(work, language, file, translate=translate, tv=tv)
 
     def rest() -> None:
         """Nothing ran for a while. Other programs can use the memory better."""
+        computers.remember()
+        if time.monotonic() - computers.last_work < REST:
+            return
         engine.free()
         translator.free()
 
-    def new_session(s: config.Settings, window: Window | None):
-        language, translate, tv = prepared(s)
+    def new_session(s: config.Settings, window: "Window | None"):
+        if s.mode == "watch":
+            return WatchSession(computers.watched())
+        work, language, translate, tv = prepared(s)
         if s.mode == "live":
-            return LiveSession(engine, language, LoopbackSource(s.output or None), translate=translate, tv=tv)
+            return LiveSession(work, language, LoopbackSource(s.output or None), translate=translate, tv=tv)
         if s.mode == "browser":
-            return BrowserSession(engine, language, s.pairing_code, translate=translate, wait=s.wait_for_subtitles, tv=tv)
+            return BrowserSession(work, language, s.pairing_code, translate=translate, wait=s.wait_for_subtitles, tv=tv)
         if s.mode == "mirror":
-            return MirrorSession(engine, language, app_name(window.exe), window, s.delay, marker, picture_later=s.picture_later, translate=translate, tv=tv)
+            return MirrorSession(work, language, app_name(window.exe), window, s.delay, marker, picture_later=s.picture_later, translate=translate, tv=tv)
         exe = s.app
-        return DelayedSession(engine, language, app_name(exe), lambda e: e.exe == exe, s.delay, marker, translate=translate, tv=tv)
+        return DelayedSession(work, language, app_name(exe), lambda e: e.exe == exe, s.delay, marker, translate=translate, tv=tv)
 
     def lacking(heard: str | None = None) -> list[str]:
         """Models that the chosen settings need and that are not here."""
@@ -172,13 +233,29 @@ def main() -> int:
     apps()
     watcher = DeviceWatcher(lambda devices: None)  # listing them takes 40 ms, too long for the windows' own thread
     watcher.start()
-    hotkeys = Hotkeys(lambda name: control.key_pressed.emit(name))
+    hotkeys = shortcut_keys(lambda name: control.key_pressed.emit(name))
     control = ControlWindow(settings, lambda: config.save(settings, path), overlay, new_session, apps, list_windows,
                             lambda: tr("with less precision, because the graphics card is short of memory") if engine.reduced else "",
-                            ready, lambda: engine.wanted, folder / "updates", needs, ROOT / "extension",
+                            ready, lambda: engine.wanted, folder / "updates", needs, extension_folder(),
                             lambda status, screens: report.make(settings, FOLDER, folder / "logs", status, screens),
-                            lambda: watcher.devices, hotkeys.use, new_file, rest)
-    control.show()
+                            lambda: watcher.devices, hotkeys.use if hotkeys else None, new_file, rest, computers)
+    control.show_minimized() if "--minimized" in sys.argv else control.show()
+    watch = QTimer(control, interval=60_000)  # after a session the window sees to it; this is for work for other computers only
+    watch.timeout.connect(lambda: rest() if computers.serving and computers.last_work and not control.busy else None)
+    watch.start()
+    awake = Awake()
+    care = QTimer(control, interval=20_000)
+    care.timeout.connect(lambda: awake.keep(control.reading or bool(computers.last_work) and time.monotonic() - computers.last_work < PAUSE, control.watching))
+    care.start()
+    try:
+        listener = calls.Listening(folder, control.key_pressed.emit)
+    except OSError as e:
+        log.warning("a second start will not be noticed: %s", e)
+        listener = None
+    try:
+        desktop.follow()
+    except (OSError, UnicodeDecodeError) as e:
+        log.warning("the entries of the desktop still name the old place of EchoSub: %s", e)
     log.info("started")
     if "--check" in sys.argv:
         try:
@@ -189,8 +266,13 @@ def main() -> int:
     elif new_user:
         control.show_guide()
     code = app.exec()
-    hotkeys.stop()
+    if hotkeys:
+        hotkeys.stop()
+    if listener:
+        listener.stop()
     watcher.stop()
+    computers.stop()
+    awake.keep(False)
     log.info("closed")
     if control.update_row.setup:
         updates.install(control.update_row.setup)

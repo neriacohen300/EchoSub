@@ -1,17 +1,20 @@
 """Plays the timeline a fixed time late, and knows which moment of it is being heard."""
 
 import logging
+import sys
 import threading
 import time
 from collections import deque
 
 import numpy as np
-import pyaudiowpatch as pa
 
 from ..texts import tr
 from .devices import DeviceWatcher
 from .source import CHANNELS, RATE
 from .timeline import Timeline
+
+if sys.platform == "win32":
+    import pyaudiowpatch as pa
 
 log = logging.getLogger(__name__)
 
@@ -138,7 +141,7 @@ class DelayedPlayer:
         self.position = Position(timeline, delay)
         self._device_name = device_name
         self._heard: tuple[float, float] | None = None  # (clock time, source time) of the same sample
-        self._audio: pa.PyAudio | None = None
+        self._audio: "pa.PyAudio | None" = None
         self._stream = None
         self._again = threading.Event()
         self._stop = threading.Event()

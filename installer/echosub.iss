@@ -65,6 +65,11 @@ Source: "*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 Name: "{autoprograms}\EchoSub"; Filename: "{app}\python\pythonw.exe"; Parameters: "-I ""{app}\EchoSub.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\src\echosub\gui\echosub.ico"; AppUserModelID: "EchoSub"; Comment: "{cm:About}"
 Name: "{autodesktop}\EchoSub"; Filename: "{app}\python\pythonw.exe"; Parameters: "-I ""{app}\EchoSub.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\src\echosub\gui\echosub.ico"; AppUserModelID: "EchoSub"; Tasks: desktopicon
 
+; "Start EchoSub with the computer" in EchoSub's settings writes this; desktop.py
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "EchoSub"; Flags: dontcreatekey uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueType: none; ValueName: "EchoSub"; Flags: dontcreatekey uninsdeletevalue
+
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: "-I ""{app}\EchoSub.pyw"""; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,EchoSub}"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\python\pythonw.exe"; Parameters: "-I ""{app}\EchoSub.pyw"""; WorkingDir: "{app}"; Flags: nowait; Check: IsUpdate

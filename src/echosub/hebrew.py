@@ -29,6 +29,7 @@ TEXTS = {
         " הסרטונים אינם ממתינים, ולכן בשניות הראשונות, או אחרי דילוג רחוק, ייתכן שלא יהיו כתוביות.",
     "At most two short lines, and a dash where another person starts to speak.\nWhen people talk quickly or together, some dashes are missing or wrong.":
         "לכל היותר שתי שורות קצרות, ומקף במקום שבו אדם אחר מתחיל לדבר.\nכשמדברים מהר או ביחד, חלק מהמקפים חסרים או שגויים.",
+    " Translations can contain mistakes.": " בתרגומים עלולות להיות טעויות.",
     " Translations are made on this PC and can contain mistakes.": " התרגום נעשה במחשב הזה ועלולות להיות בו טעויות.",
     "Start or stop": "התחלה או עצירה",
     "Hide or show subtitles": "הסתרה או הצגה של הכתוביות",
@@ -275,6 +276,55 @@ TEXTS = {
     "Connected. The extension works.": "מחובר. התוסף פועל.",
     "The extension is there, but its code is different. Type the code above.": "התוסף נמצא, אבל הקוד שלו שונה. הקלידו את הקוד שלמעלה.",
     "Another program is using EchoSub's connection to the browser.": "תוכנה אחרת משתמשת בחיבור של EchoSub לדפדפן.",
+    # two computers
+    "Two computers": "שני מחשבים",
+    "Another computer": "מחשב אחר",
+    "Show its subtitles here": "הצגת הכתוביות שלו כאן",
+    "Other computer": "המחשב האחר",
+    "Enter code": "הקלדת הקוד",
+    "Its code is missing": "הקוד שלו חסר",
+    "Press Start in EchoSub's window.": "לחצו על התחלה בחלון של EchoSub.",
+    "Shows the subtitles of another computer in your network, at the same moment as there. EchoSub has to run there too, with \"Let other computers use this one\" and \"Show them the subtitles of this one\" turned on under Settings. Nothing is heard or recognized here.":
+        "מציג את הכתוביות של מחשב אחר ברשת שלכם, באותו רגע כמו שם. EchoSub צריכה לפעול גם שם, וב\"הגדרות\" יש להפעיל את \"לאפשר למחשבים אחרים להשתמש במחשב הזה\" ואת \"להציג להם את הכתוביות של המחשב הזה\". כאן לא מקשיבים לדבר ולא מזהים דיבור.",
+    "Show them the subtitles of this one": "להציג להם את הכתוביות של המחשב הזה",
+    "They can choose \"Another computer\" on the Home page, and then show the same subtitles at the same moment.":
+        "אפשר לבחור שם \"מחשב אחר\" בדף הבית, ואז אותן כתוביות יופיעו גם שם, באותו רגע.",
+    "The other computer sends the subtitles it shows, and hears nothing from here. The connection is encrypted and stays in your network.":
+        "המחשב האחר שולח את הכתוביות שהוא מציג ולא שומע שום דבר מכאן. החיבור מוצפן ונשאר ברשת שלכם.",
+    "The other computer does not answer. EchoSub keeps trying.": "המחשב האחר לא עונה. EchoSub ממשיכה לנסות.",
+    "Connected to {name}. Waiting for subtitles to start there.": "יש חיבור אל {name}. ממתינים להתחלת הכתוביות שם.",
+    "Showing the subtitles of {name}": "מוצגות הכתוביות של {name}",
+    "{name} does not show its subtitles to others. This can be turned on there, under Settings.": "{name} לא מציג את הכתוביות שלו לאחרים. אפשר להפעיל זאת שם, תחת \"הגדרות\".",
+    "Let other computers &use this one": "לאפשר למחשבים אחרים להשתמש במחשב הזה",
+    "EchoSub on another computer then sends its sound here and gets the words back. This computer needs the models.":
+        "EchoSub במחשב אחר שולחת לכאן את הצליל שלה ומקבלת בחזרה את המילים. המודלים צריכים להיות במחשב הזה.",
+    "Code of this computer": "הקוד של המחשב הזה",
+    "New code": "קוד חדש",
+    "Computers that know the old code can then no longer use this one.": "מחשבים שיש בהם הקוד הישן לא יוכלו עוד להשתמש במחשב הזה.",
+    "Code of the &other computer": "הקוד של המחשב האחר",
+    "Its add&ress": "הכתובת של המחשב האחר",
+    "Found by itself": "נמצאת אוטומטית",
+    "Only needed if it is not found by itself: its name or number in the network, such as 192.168.1.20":
+        "נחוצה רק אם המחשב לא נמצא אוטומטית: השם או המספר של המחשב ברשת, למשל 192.168.1.20",
+    "Try": "בדיקה",
+    "Connected: {names}": "מחוברים: {names}",
+    "Ready. On the other computer, choose \"Another computer\" under \"Run on\" and type this code. If a firewall asks, allow EchoSub in private networks; it uses port {port}.":
+        "הכול מוכן. במחשב האחר יש לבחור \"מחשב אחר\" תחת \"עיבוד באמצעות\" ולהקליד את הקוד הזה. אם חומת אש שואלת, יש לאשר את EchoSub ברשתות פרטיות; היא משתמשת בפתחה {port}.",
+    "The other computer hears what plays here and sends the words back. The connection is encrypted and stays in your network.":
+        "המחשב האחר שומע את מה שמושמע כאן ושולח בחזרה את המילים. החיבור מוצפן ונשאר בתוך הרשת הביתית.",
+    "This is not a whole code. It has 16 letters and numbers.": "זה לא קוד שלם. בקוד יש 16 אותיות ומספרים.",
+    "Looking for the other computer…": "חיפוש המחשב האחר…",
+    "Connected to {name}. Press Start on the Home page.": "יש חיבור אל {name}. אפשר ללחוץ על \"התחלה\" בדף \"ראשי\".",
+    "Another program uses port {port}, which EchoSub needs for this.": "תוכנה אחרת משתמשת בפתחה {port}, ש-EchoSub צריכה בשביל זה.",
+    "The code of the other computer is missing. It has 16 letters and numbers.": "חסר הקוד של המחשב האחר. יש בו 16 אותיות ומספרים.",
+    "The computer that answered is not the one with this code. Compare the code with the one in EchoSub's window there. If it is right, an antivirus program may be looking into the connection.":
+        "המחשב שענה הוא לא המחשב של הקוד הזה. כדאי להשוות את הקוד לזה שבחלון של EchoSub שם. אם הקוד נכון, ייתכן שתוכנת אנטי-וירוס מתערבת בחיבור.",
+    "The two computers have different versions of EchoSub. Update both.": "בשני המחשבים יש גרסאות שונות של EchoSub. יש לעדכן את שניהם.",
+    "The other computer does not accept this code. Compare it with the one in EchoSub's window there.": "המחשב האחר לא מקבל את הקוד הזה. כדאי להשוות אותו לקוד שבחלון של EchoSub שם.",
+    "The other computer does not answer. Is EchoSub open there, and are both in the same network?": "המחשב האחר לא עונה. האם EchoSub פתוחה שם, ושני המחשבים באותה רשת?",
+    "The other computer has no speech model for {language}. Choose that language in EchoSub there and press Start once.":
+        "במחשב האחר אין מודל דיבור עבור {language}. יש לבחור שם את השפה הזאת ב-EchoSub וללחוץ פעם אחת על \"התחלה\".",
+    "The other computer says: {problem}": "הודעה מהמחשב האחר: {problem}",
     "Quickest": "המהיר ביותר",
     "For slow PCs. A smaller download, but more mistakes.": "למחשבים איטיים. הורדה קטנה יותר, אבל יותר טעויות.",
     "\n\nAt the first start, EchoSub asks to download {what} ({size}).": "\n\nבהתחלה הראשונה EchoSub תבקש להוריד: {what} ({size}).",
@@ -376,6 +426,12 @@ TEXTS = {
     "{name}, {delay:g} s late": "{name}, באיחור של {delay:g} שנ׳",
     "Stopped because of an error": "נעצר בגלל שגיאה",
     "{name} has not played anything yet. Play something in it, then press Start.": "{name} עדיין לא השמיע דבר. השמיעו בו משהו ואז לחצו על התחלה.",
+    "You hear the app late, with subtitles on time. Its video is NOT delayed and runs ahead, so this suits podcasts, radio and other sound.":
+        "את היישום שומעים באיחור, עם כתוביות בזמן. הווידאו שלו אינו מושהה ומקדים את הקול, ולכן זה מתאים לפודקאסטים, לרדיו ולקול אחר.",
+    "A copy of the window covers it, with picture and sound late and subtitles on time. Clicks and keys still work, but you see and hear what they do only after the delay. Protected video, such as Netflix, stays black.":
+        "עותק של החלון מכסה אותו, עם תמונה וקול באיחור וכתוביות בזמן. לחיצות ומקשים ממשיכים לפעול, אבל רואים ושומעים את התוצאה רק אחרי ההשהיה. וידאו מוגן, כמו Netflix, נשאר שחור.",
+    " Wayland shows EchoSub only windows of programs that run through X11. A browser that was closed and then started with {command} is one of them.":
+        " ב-Wayland רואה EchoSub רק חלונות של תוכנות שרצות דרך X11. דפדפן שנסגר ואז הופעל בפקודה {command} הוא אחד מהם.",
     "{name} is turned down in the Windows Volume Mixer. Turn it up there, then press Start.":
         "{name} מוחלש במערבל עוצמת הקול של Windows. הגבירו אותו שם ואז לחצו על התחלה.",
     "Windows did not allow EchoSub to change this app's volume.": "\u200fWindows לא אפשרה ל-EchoSub לשנות את עוצמת הקול של היישום הזה.",
@@ -435,6 +491,18 @@ TEXTS = {
     "GitHub could not be reached. Check the internet connection and try again.": "לא היה אפשר להגיע ל-GitHub. בדקו את חיבור האינטרנט ונסו שוב.",
     "{what} failed: {problem}": "הפעולה ״{what}״ נכשלה: {problem}",
     "Same as Windows": "כמו ב-Windows",
+    "Same as the system": "כמו במערכת ההפעלה",
+    "The one the system uses": "ברירת המחדל של המערכת",
+    "{name}, playing": "{name}, מנגן עכשיו",
+    "This desktop (Wayland) gives programs no shortcut keys. It can call EchoSub instead: add a shortcut in its own keyboard settings, with one of these commands.":
+        "שולחן העבודה הזה (Wayland) אינו נותן לתוכנות מקשי קיצור. אפשר להפעיל דרכו את EchoSub: בהגדרות המקלדת שלו מוסיפים קיצור עם אחת הפקודות האלה.",
+    "This computer": "המחשב הזה",
+    "Start EchoSub with the com&puter": "הפעלת EchoSub עם הדלקת המחשב",
+    "Its window is then minimized. Useful on a computer that works for others.": "החלון נפתח אז ממוזער. שימושי במחשב שעובד עבור מחשבים אחרים.",
+    "This could not be changed. Details are in the log.": "לא היה אפשר לשנות את זה. הפרטים נמצאים ביומן.",
+    "Show EchoSub in the &menu of programs": "הצגת EchoSub בתפריט התוכנות",
+    "The menu entry could not be changed. Details are in the log.": "לא היה אפשר לשנות את הרישום בתפריט. הפרטים נמצאים ביומן.",
+    "The connection to the server is not trusted by this computer, so nothing was downloaded.": "המחשב הזה לא נותן אמון בחיבור לשרת, ולכן שום דבר לא הורד.",
     "Language of this &window": "שפת החלון הזה",
     # Languages
     "Afrikaans": "אפריקאנס",

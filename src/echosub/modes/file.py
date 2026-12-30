@@ -54,7 +54,7 @@ class SoundFile:
     def __iter__(self) -> Iterator[np.ndarray]:
         import av
 
-        resampler, position = av.AudioResampler("flt", "mono", RATE), 0
+        resampler, position = av.AudioResampler("flt", "mono", RATE, threads=1), 0
         frames = self._frames()
         for frame in frames:
             at = None if frame is None or frame.time is None else round((frame.time - self._zero) * RATE)

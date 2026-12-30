@@ -1,8 +1,9 @@
-Other programs inside the EchoSub installer
-===========================================
+Other programs inside the EchoSub installer and AppImage
+========================================================
 
 EchoSub itself is under the GNU General Public License, version 3 (file LICENSE).
-The installer also contains Python and the libraries listed in uv.lock. Their licences are in python\LICENSE.txt and in the
+The installer also contains Python and the libraries listed in uv.lock. Their licences are in python\LICENSE.txt (on Linux
+python/lib/python3.11/LICENSE.txt) and in the
 "licenses" folders in python\Lib\site-packages. Four are missing there and follow here:
 
 - CTranslate2: MIT (below). Its package also contains NVIDIA's cuDNN library, which is under NVIDIA's own licence:
@@ -12,6 +13,11 @@ The installer also contains Python and the libraries listed in uv.lock. Their li
 
 Qt and PySide6 (LGPL version 3) and FFmpeg, inside PyAV, are separate files that you may replace with your own versions.
 Their source code: https://download.qt.io/official_releases/ and https://github.com/PyAV-Org/pyav-ffmpeg
+
+
+The AppImage for Linux also contains small libraries of the X window system (libxcb-*, libxkbcommon: MIT licence, https://xcb.freedesktop.org and
+https://xkbcommon.org), libgthread of GLib (LGPL version 2.1, https://gitlab.gnome.org/GNOME/glib), and begins with the AppImage runtime (MIT, https://github.com/AppImage/type2-runtime), which contains squashfuse (BSD) and
+libfuse (LGPL version 2.1).
 
 
 CTranslate2

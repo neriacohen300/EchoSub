@@ -1,11 +1,15 @@
 """Output devices the user can choose from."""
 
 import logging
+import sys
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 
-import capture_system_or_process_audio as cspa
+if sys.platform == "win32":
+    import capture_system_or_process_audio as cspa
+else:
+    from . import pulse as cspa
 
 from ..texts import tr
 

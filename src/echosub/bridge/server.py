@@ -2,6 +2,7 @@
 
 import json
 import logging
+import sys
 import threading
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -63,7 +64,8 @@ class BridgeServer:
                 pass
 
         class Server(ThreadingHTTPServer):
-            allow_reuse_address = False  # on Windows, True would let two programs share the port
+            # On Windows, True would let two programs share the port. Elsewhere, False would keep the port closed for a minute after Stop
+            allow_reuse_address = sys.platform != "win32"
             daemon_threads = True
 
             def handle_error(self, _request, _address):

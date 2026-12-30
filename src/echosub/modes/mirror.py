@@ -4,17 +4,22 @@ A copy of the window covers the original. Clicks and keys go to the original, an
 """
 
 import logging
+import sys
 from pathlib import Path
 
 from ..texts import tr
 from ..transcribe.engine import Engine
 from .delayed import DelayedSession, SessionEnded
 from .picture import DelayedPicture
-from .windows import Window, refuses_copies
+
+if sys.platform == "win32":
+    from .windows import Window, refuses_copies
+else:
+    from .x11_windows import Window, refuses_copies
 
 log = logging.getLogger(__name__)
 
-SOUND_TO_PICTURE = 0.033  # s added to the picture's delay so that both arrive together. Measured: one app's sound is
+SOUND_TO_PICTURE = 0.033 if sys.platform == "win32" else -0.05  # s added to the picture's delay so that both arrive together. Measured: one app's sound is
 # captured about that much after it was played , which our own time stamps cannot show
 RESTARTS = 3
 BLACK_AFTER = 4.0  # s of black picture before we mention protected video

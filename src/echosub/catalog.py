@@ -3,8 +3,10 @@
 Hebrew speech always uses a model of ivrit.ai: the user's decision, and far better than the general models.
 """
 
+import ctypes
 import logging
 import os
+import sys
 from functools import cache
 from pathlib import Path
 
@@ -42,7 +44,18 @@ def has_graphics_card() -> bool:
 
 
 def has_library() -> bool:
+    if sys.platform != "win32":
+        return bool(nvidia_folders()) or _has_system_library()
     return bool(nvidia_folders()) or any((Path(p) / "cublas64_12.dll").is_file() for p in os.environ.get("PATH", "").split(os.pathsep) if p)
+
+
+@cache
+def _has_system_library() -> bool:
+    try:
+        ctypes.CDLL("libcublas.so.12")
+        return True
+    except OSError:
+        return False
 
 
 def device(s: Settings) -> str:
@@ -83,6 +96,8 @@ def describe(names: list[str]) -> str:
 
 def needed(s: Settings, heard: str | None = None) -> list[str]:
     """Models, and perhaps the library, that the next session needs. `heard`: a language that automatic detection has found."""
+    if device(s) == "far":  # who speaks is heard here, all the rest there
+        return [SPEAKERS] if s.tv_captions else []
     size, language, target = translation_quality(s), s.language, s.translate_to
     names = [LIBRARY] if device(s) == "cuda" and has_graphics_card() and not has_library() else []
     names.append(hebrew(s) if language == "he" else general(s))

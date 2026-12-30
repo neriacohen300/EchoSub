@@ -1,6 +1,6 @@
 # EchoSub
 
-Subtitles and translation for whatever plays on your Windows PC. Everything runs on your own computer: no account, no cloud, no cost.
+Subtitles and translation for whatever plays on your PC, with Windows or Linux. Everything runs on your own computer: no account, no cloud, no cost.
 
 - **About 100 spoken languages**, found automatically or chosen. Hebrew uses the dedicated model of [ivrit.ai](https://www.ivrit.ai/).
 - **Real-time translation** into about 85 languages, with or without the original text.
@@ -8,11 +8,11 @@ Subtitles and translation for whatever plays on your Windows PC. Everything runs
 - **Your design:** font, size, colors, outline or shadow, box, opacity, position. Hebrew, Arabic and other right-to-left text is shown correctly.
 
 > **Status: alpha.** It works on the PC it was developed on (Windows 11, i5-14400F, RTX 5060). Other PCs have not been tried yet, so please report
-> what happens on yours.
+> what happens on yours. **The Linux version is new and was only tried in a virtual machine** (Ubuntu 26.04, GNOME on Wayland).
 
-## Install
+## Install on Windows
 
-You need Windows 11 and about 3 to 12 GB of free space, depending on the models you choose. Windows 10 may work but was never tried. macOS and Linux are not supported.
+You need Windows 11 and about 3 to 12 GB of free space, depending on the models you choose. Windows 10 may work but was never tried. macOS is not supported.
 
 1. Download `EchoSub-…-setup.exe` from [Releases](https://github.com/neriacohen300/EchoSub/releases) and open it. Windows may warn, because the program is not
    signed: choose **More info**, then **Run anyway**. It installs for your account only and needs no administrator rights.
@@ -25,8 +25,31 @@ To update, press **Check for updates** in EchoSub. It asks github.com only then,
 Models, settings and logs are in `%LOCALAPPDATA%\EchoSub` and `%APPDATA%\EchoSub`. To remove EchoSub, use **Installed apps** in the Windows settings; it asks
 whether to delete those too. If you used the ZIP of version 0.1.0, you can move its `models` folder to `%LOCALAPPDATA%\EchoSub`, so nothing is downloaded again.
 
-**From source:** double-click `EchoSub.cmd`. It sets up Python and the libraries in this folder with [uv](https://docs.astral.sh/uv/), and asks first if uv is
+## Install on Linux
+
+You need a 64-bit desktop PC (x86-64) with a system from 2022 or newer (glibc 2.34: Ubuntu 22.04, Debian 12, Fedora 35 and later), and PulseAudio or PipeWire, which every usual desktop has.
+
+1. Download `EchoSub-…-x86_64.AppImage` from [Releases](https://github.com/neriacohen300/EchoSub/releases) into a folder where it can stay, such as `~/Apps`.
+2. Allow it to run: right-click it, **Properties**, **Executable as Program** (or `chmod +x`). Then double-click it. If nothing happens, your system may lack FUSE; start it in a
+   terminal with `--appimage-extract-and-run`.
+3. In **Settings**, turn on **Show EchoSub in the menu of programs**.
+
+**Check for updates** replaces that file. Models and logs are in `~/.local/share/EchoSub`, settings in `~/.config/EchoSub`; to remove EchoSub, turn the menu entry off and delete these
+and the file. The browser extension is in `~/EchoSub/extension`.
+
+What differs from Windows:
+- **Wayland** (the normal case on new systems) lets no program see the windows of others. **Delay a window** works there for programs that run through X11 only, for instance a browser that
+  was closed and then started with `--ozone-platform=x11`. The other modes work with everything.
+- **Shortcut keys** work on X11. Under Wayland, add a shortcut in the keyboard settings of your desktop that calls EchoSub with `--press start` (or `hide`, `smaller`, `larger`). **Settings**
+  shows the full commands.
+- **NVIDIA cards** should work, but this was not tried. Without one, the processor makes the subtitles.
+
+## From source
+
+**On Windows,** double-click `EchoSub.cmd`. It sets up Python and the libraries in this folder with [uv](https://docs.astral.sh/uv/), and asks first if uv is
 missing. The delayed window also needs `cargo build --release` in `mirror`. `python installer/build.py` makes the installer.
+
+**On Linux:** `uv sync --python 3.11`, then `.venv/bin/python EchoSub.pyw`. `python installer/build_linux.py` makes the AppImage.
 
 ### Which PC
 
@@ -125,6 +148,23 @@ EchoSub hears that the speaker changes, not who it is. In a recorded meeting of 
 eight to nine of ten dashes were right. Quick words such as "okay" are missed most. A calm conversation of two works better. It needs a small model (6 MB), which
 runs on the processor.
 
+## Two computers
+
+A PC with a good graphics card can do the work for a weak laptop, on Windows or Linux:
+
+1. On the strong PC, turn on **Settings > Let other computers use this one**. It shows a code. If a firewall asks, allow EchoSub in private networks (port 47820).
+2. On the weak one, choose **Settings > Run on > Another computer**, type the code and press **Try**. Usually it finds the other one by itself; if not, type its address.
+
+The sound plays on the weak computer, and its subtitles appear there, in all modes. Only the models work elsewhere. The connection is encrypted and stays in your network. **New code** shuts out
+everybody who knows the old one. EchoSub has to be open on both; **Settings > Start EchoSub with the computer** helps on the strong one. The strong PC does not fall asleep while it works, but it cannot be woken up from the other one.
+
+**The other way round:** a second computer can show the subtitles of the first, for example a laptop in front of somebody who does not hear well, while the film plays on the big PC.
+
+1. On the PC that plays and makes the subtitles, turn on **Settings > Let other computers use this one** and **Show them the subtitles of this one**. The second is off until you turn it on.
+2. On the other one, choose **Another computer** on the **Home** page, press **Enter code**, type the code, go back to **Home** and press **Start**.
+
+The same subtitles then appear on both at the same moment, with the design chosen on each. The second computer needs no model and no graphics card. It keeps trying when the first is switched off, and its screen stays on.
+
 ## EchoSub in Hebrew
 
 EchoSub's windows follow the language of Windows: Hebrew, from right to left, or English. To choose yourself, use **Settings**, **Language of this window**, then close EchoSub and
@@ -144,7 +184,7 @@ You can also drop the files on the window. **Save every transcript**, under
 
 ## Privacy
 
-Sound is kept in memory only and never leaves your PC. What was said is written to a file only if you save the transcript or turn on **Save every transcript**, and never to a log. The internet is used only for the downloads you
+Sound is kept in memory only and never leaves your PC, unless you let another of your own computers do the work (see **Two computers**). What was said is written to a file only if you save the transcript or turn on **Save every transcript**, and never to a log. The internet is used only for the downloads you
 agree to, and to ask github.com for a new version when you press **Check for updates**.
 
 **Report a problem** shows technical details: your hardware, changed settings and the latest messages of the log. It leaves out what was said, the names you typed, your code

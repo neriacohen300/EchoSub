@@ -58,7 +58,7 @@ def dark_palette() -> QPalette:
     palette, role = QPalette(), QPalette.ColorRole
     for r, color in ((role.Window, "#1b1d22"), (role.WindowText, "#e8eaed"), (role.Base, "#2a2d35"), (role.Text, "#e8eaed"),
                      (role.Button, "#3a3f4a"), (role.ButtonText, "#e8eaed"), (role.Highlight, "#2f6fed"),
-                     (role.HighlightedText, "#ffffff"), (role.Accent, "#7aa7ff")):
+                     (role.HighlightedText, "#ffffff"), (role.Accent, "#7aa7ff"), (role.PlaceholderText, "#a9afba")):
         palette.setColor(r, QColor(color))
     return palette
 

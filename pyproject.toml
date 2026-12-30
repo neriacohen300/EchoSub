@@ -1,14 +1,14 @@
 [project]
 name = "echosub"
-version = "0.7.2"
-description = "Local synchronized subtitles and translation for Windows PC audio"
+version = "0.8.0"
+description = "Local synchronized subtitles and translation for whatever a Windows or Linux PC plays"
 license = "GPL-3.0-only"
 requires-python = "==3.11.*"
 dependencies = [
     "faster-whisper==1.2.1",
     "ctranslate2==4.9.5",
-    "pyaudiowpatch==0.2.12.9",
-    "capture-system-or-process-audio[numpy]==1.4.2",
+    "pyaudiowpatch==0.2.12.9; sys_platform == 'win32'",
+    "capture-system-or-process-audio[numpy]==1.4.2; sys_platform == 'win32'",
     "pyside6-essentials==6.12.1",
     "sentencepiece==0.2.3",
 ]
@@ -23,4 +23,4 @@ package = false
 cache-dir = "./.uv-cache"
 # Trust the Windows certificate store: antivirus HTTPS scanning re-signs traffic.
 system-certs = true
-environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
+environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'", "sys_platform == 'linux' and platform_machine == 'x86_64'"]

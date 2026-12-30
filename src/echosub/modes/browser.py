@@ -40,7 +40,8 @@ BACK = 0.5  # s before the position where transcription begins, to catch the fir
 URGENT = 1.5  # s before a word is heard, its best text so far is used
 HURRY = 5.0  # s, the same in the first pass at the playhead: waiting for a second pass would leave the first words without text
 HURRY_SLOW = 10.0  # s, the same with a slow engine, whose second pass comes late
-BEHIND = 60.0  # s of played sound kept in memory
+BEHIND = 60.0  # s of played and transcribed sound kept in memory
+MOST = 600.0  # s of other sound kept on either side of the position, once there is more than this
 STALE = 3.0  # s without news after which the position is no longer trusted
 GONE = 6.0  # s without news after which the page counts as closed
 VIDEOS = 4  # kept in memory
@@ -190,6 +191,7 @@ class Video:
             replaced, self._replaced = self._replaced, False
         if replaced:
             self._start_over(now)
+        self._forget(now)
         have, position = self.audio.spans(), max(0, int((now - BACK) * RATE))
         want = self._wanted(have, position)
         if want is None:
@@ -235,8 +237,21 @@ class Video:
             self._pending = None if final else (self._stream.settled, want + length)
         if final:
             self._stream = None
-        self.audio.forget(0, int((now - BEHIND) * RATE))
         return True
+
+    def _forget(self, now: float) -> None:
+        """Only sound that is transcribed: the browser does not send it again when the user comes back to what was skipped, and after a skip back
+        its new sound may be here before we know the new position."""
+        done, behind = Spans(), int((now - BEHIND) * RATE)
+        with self._lock:
+            done.all = list(self._covered.all)
+        if self._stream:
+            done.remove(self._sure, self._stream.end)  # not final yet
+        for start, end in done.all:
+            self.audio.forget(start, min(end, behind))
+        if sum(end - start for start, end in self.audio.spans().all) > MOST * RATE:
+            self.audio.forget(0, int((now - MOST) * RATE))
+            self.audio.forget(int((now + MOST) * RATE), 1 << 62)
 
     def _wanted(self, have: Spans, position: int) -> int | None:
         """Where to transcribe next: at `position`, or after what is done there, or if that is not loaded, further on. None: no sound."""

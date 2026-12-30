@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFormLayout, QH
 from .. import catalog
 from ..bridge.pairing import shown
 from ..bridge.server import BridgeServer
-from ..config import Settings
+from ..config import MODES, Settings
 from ..texts import tr
 from .download import size
 from .style import STYLE, dark_palette
@@ -28,7 +28,9 @@ USES = (
     ("delayed", tr("Podcasts, radio and other sound"), tr("You hear one app about 10 seconds late, with subtitles on time. Its video is not delayed.")),
     ("mirror", tr("Video in another app or website"), tr("You see and hear one window about 10 seconds late, with subtitles on time. Protected video, such as Netflix, stays black.")),
 )
+USES = tuple(u for u in USES if u[0] in MODES)
 BEGIN = {
+    "watch": tr("Press Start in EchoSub's window."),
     "browser": tr("Press Start in EchoSub's window. Then open a video on YouTube, and reload the page if it was already open."),
     "live": tr("Press Start in EchoSub's window. Then play anything."),
     "delayed": tr("Play something in the app you want. Then choose it under App in EchoSub's window and press Start."),

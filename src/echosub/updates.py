@@ -4,8 +4,10 @@ import json
 import logging
 import os
 import re
+import shutil
 import ssl
 import subprocess
+import sys
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -35,7 +37,10 @@ def number(version: str) -> tuple[int, ...] | None:
 
 
 def installed() -> bool:
-    """By the installer. A copy of the source is updated by hand."""
+    """By the installer, or as an AppImage that may be replaced. A copy of the source is updated by hand."""
+    if sys.platform != "win32":
+        image = os.environ.get("APPIMAGE")
+        return bool(image) and os.access(image, os.W_OK) and os.access(Path(image).parent, os.W_OK)
     return (ROOT / "unins000.exe").is_file()
 
 
@@ -56,7 +61,7 @@ def newest(folder: Path, current: str = __version__) -> Update | None:
         version = str(release.get("tag_name", "")).removeprefix("v")
         if release.get("draft") or not (n := number(version)) or n <= number(current):
             continue
-        name = f"EchoSub-{version}-setup.exe"
+        name = f"EchoSub-{version}-setup.exe" if sys.platform == "win32" else f"EchoSub-{version}-x86_64.AppImage"
         for asset in release.get("assets", []):
             checksum = re.fullmatch(r"sha256:([0-9a-f]{64})", asset.get("digest") or "")
             if asset.get("name") == name and checksum and str(asset.get("browser_download_url")).startswith(FILES):
@@ -67,12 +72,28 @@ def newest(folder: Path, current: str = __version__) -> Update | None:
 def install(setup: Path) -> None:
     """Call it last: the installer waits until this process has ended, replaces EchoSub, and opens it again."""
     log.info("installing %s", setup.name)
+    if sys.platform != "win32":
+        image = Path(os.environ["APPIMAGE"])
+        new = image.with_name(image.name + ".new")
+        try:
+            shutil.copyfile(setup, new)
+            new.chmod(image.stat().st_mode | 0o755)
+            new.replace(image)  # the running one stays readable until it ends
+        except OSError as e:  # the disk is full, for example. The old version is untouched and opens again
+            log.error("the update could not be installed: %s", e)
+            try:
+                new.unlink(missing_ok=True)
+            except OSError:
+                pass
+        wait = 'while kill -0 "$1" 2>/dev/null; do sleep 0.1; done; exec "$2"'
+        subprocess.Popen(["sh", "-c", wait, "sh", str(os.getpid()), str(image)], start_new_session=True, env={k: v for k, v in os.environ.items() if k not in ("APPDIR", "APPIMAGE", "ARGV0", "OWD")})
+        return
     subprocess.Popen([str(setup), "/SILENT", "/NORESTART", f"/UPDATE={os.getpid()}"], close_fds=True)
 
 
 def tidy(folder: Path) -> None:
     """Installers that did their work. One that is still finishing stays until the next start."""
-    for old in folder.glob("*.exe"):
+    for old in (*folder.glob("*.exe"), *folder.glob("*.AppImage")):
         try:
             old.unlink()
         except OSError:

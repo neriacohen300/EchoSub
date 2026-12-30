@@ -4,16 +4,14 @@ The app is turned down to 0.1%, captured, amplified again and played late.
 """
 
 import logging
+import sys
 import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
 
 from ..audio import loopback
-from ..audio.amplify import Amplifier
-from ..audio.app_volume import MixerEntry, QuietedApp
 from ..audio.loopback import LoopbackSource
-from ..audio.playback import DelayedPlayer
 from ..audio.source import RATE
 from ..audio.timeline import Timeline
 from ..subtitles.cues import LATENCY, TimedCaptions
@@ -24,6 +22,16 @@ from ..transcribe.engine import Engine
 from ..transcribe.worker import State, TranscriptionWorker
 from .live import heard
 from .measures import Measures, Recent
+
+if sys.platform == "win32":
+    from ..audio.amplify import Amplifier
+    from ..audio.app_volume import MixerEntry, QuietedApp
+    from ..audio.playback import DelayedPlayer
+else:
+    from ..audio.held import HeldApp as QuietedApp
+    from ..audio.held import MixerEntry
+    from ..audio.held import unchanged as Amplifier
+    from ..audio.pulse_playback import PulsePlayer as DelayedPlayer
 
 log = logging.getLogger(__name__)
 

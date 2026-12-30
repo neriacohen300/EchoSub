@@ -1,17 +1,46 @@
 """Pieces of the main window."""
 
+import sys
+
 from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QAbstractSpinBox, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from ..hotkeys import written
 from ..texts import aligned, tr
 
 
-def icon(glyph: str) -> QIcon:
-    """From the icon font that comes with Windows 10 and 11."""
+if sys.platform != "win32":
+    from ..x11_keys import code_of
+
+
+def _drawn(p: QPainter, name: str) -> None:
+    """The three pictures beside the pages, 64 wide, where Windows' font is not there."""
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(QPen(QColor("#e8eaed"), 4.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    if name == "home":
+        p.drawPolyline([QPointF(*at) for at in ((6, 31), (32, 8), (58, 31))])
+        p.drawPolyline([QPointF(*at) for at in ((14, 27), (14, 56), (26, 56), (26, 39), (38, 39), (38, 56), (50, 56), (50, 27))])
+    elif name == "transcript":
+        p.drawRoundedRect(QRectF(12, 7, 40, 50), 5, 5)
+        for y, end in ((21, 42), (32, 42), (43, 33)):
+            p.drawLine(QPointF(22, y), QPointF(end, y))
+    else:
+        for y, knob in ((14, 42), (32, 20), (50, 36)):
+            p.drawLine(QPointF(7, y), QPointF(57, y))
+            p.setBrush(QColor("#1b1d22"))
+            p.drawEllipse(QPointF(knob, y), 6.5, 6.5)
+
+
+def icon(name: str, glyph: str) -> QIcon:
+    """From the icon font that comes with Windows 10 and 11. Without it, a drawn one."""
     picture = QPixmap(64, 64)
     picture.fill(Qt.GlobalColor.transparent)
+    if not {"Segoe Fluent Icons", "Segoe MDL2 Assets"} & set(QFontDatabase.families()):
+        p = QPainter(picture)
+        _drawn(p, name)
+        p.end()
+        return QIcon(picture)
     font = QFont()
     font.setFamilies(["Segoe Fluent Icons", "Segoe MDL2 Assets"])
     font.setPixelSize(56)
@@ -124,7 +153,8 @@ class Cards(QWidget):
         for i, (title, about, _) in enumerate(items):
             card = Card(title, about)
             self._group.addButton(card, i)
-            grid.addWidget(card, i // 2, i % 2)
+            alone = i % 2 == 0 and i == len(items) - 1
+            grid.addWidget(card, i // 2, i % 2, 1, 2 if alone else 1)
             grid.setColumnStretch(i % 2, 1)
         self._group.button(self.findData(chosen)).setChecked(True)
         self._group.idToggled.connect(lambda i, on: on and self.currentIndexChanged.emit(i))
@@ -137,6 +167,10 @@ class Cards(QWidget):
 
     def currentData(self):
         return self._codes[self._group.checkedId()]
+
+
+def pressed_code(event) -> int:
+    return event.nativeVirtualKey() if sys.platform == "win32" else code_of(event.nativeVirtualKey(), event.nativeScanCode())
 
 
 class KeyButton(QPushButton):
@@ -194,7 +228,7 @@ class KeyButton(QPushButton):
             self._end(None)
         elif key in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
             self._end("")
-        elif keys := written(ctrl, alt, shift, event.nativeVirtualKey()):  # the code is the same with a Hebrew keyboard
+        elif keys := written(ctrl, alt, shift, pressed_code(event)):  # the code is the same with a Hebrew keyboard
             self._end(keys)
         else:
             self.refused.emit()

@@ -8,6 +8,7 @@ import hashlib
 import logging
 import shutil
 import ssl
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -108,6 +109,10 @@ LIBRARY_URL = "https://files.pythonhosted.org/packages/20/e2/fc9a0e985249d873150
 LIBRARY_SIZE, LIBRARY_SHA256 = 553162896, "623f43027d40d44ceadf0043f002bd25cf353e8f13ce90b9a87057019f560661"
 LIBRARY_FILES = (("nvidia/cublas/bin/cublas64_12.dll", 102518272), ("nvidia/cublas/bin/cublasLt64_12.dll", 668673536),
                  ("nvidia_cublas_cu12-12.9.2.10.dist-info/licenses/License.txt", 59262))
+if sys.platform != "win32":
+    LIBRARY_URL = "https://files.pythonhosted.org/packages/cb/c0/0a517bfe63ccd3b92eb254d264e28fca3c7cab75d07daea315250fb1bf73/nvidia_cublas_cu12-12.9.2.10-py3-none-manylinux_2_27_x86_64.whl"
+    LIBRARY_SIZE, LIBRARY_SHA256 = 581240110, "e4f53a8ca8c5d6e8c492d0d0a3d565ecb59a751b19cfdaa4f6da0ab2104c1702"
+    LIBRARY_FILES = (("nvidia/cublas/lib/libcublas.so.12", 105140976), ("nvidia/cublas/lib/libcublasLt.so.12", 749210000), LIBRARY_FILES[2])
 
 
 class DownloadError(Exception):
@@ -179,7 +184,8 @@ def _fetch(file: File, progress: Callable[[int], None], stop: Callable[[], bool]
             error = e
         except OSError as e:  # no connection, a broken one, or a certificate that is not trusted
             if isinstance(getattr(e, "reason", e), ssl.SSLCertVerificationError):
-                raise DownloadError(tr("The connection to the server is not trusted by Windows, so nothing was downloaded.")) from e
+                raise DownloadError(tr("The connection to the server is not trusted by Windows, so nothing was downloaded.") if sys.platform == "win32" else
+                                    tr("The connection to the server is not trusted by this computer, so nothing was downloaded.")) from e
             if file.part.parent.exists() and shutil.disk_usage(file.part.parent).free < BLOCK:
                 raise DownloadError(tr("The disk is full.")) from e
             error = e

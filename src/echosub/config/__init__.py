@@ -2,7 +2,9 @@
 
 import json
 import logging
+import os
 import re
+import sys
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
@@ -23,10 +25,15 @@ class Settings:
     tv_captions: bool = False  # at most two short lines, and a dash where another person starts to speak
     names: str = ""  # and terms that may be said, with ", " between them
     output: str = ""  # the output device that live subtitles listen to, as Windows calls it; empty: the one Windows uses
-    device: str = "auto"  # what transcribes: cuda, the graphics card; cpu, the processor; auto: the card if there is one
+    device: str = "auto"  # what transcribes: cuda, the graphics card; cpu, the processor; auto: the card if there is one; far: another computer
+    far_code: str = ""  # of the computer that works for this one
+    far_address: str = ""  # empty: it is found by its code
+    far_certificate: str = ""  # fingerprint of its certificate, known after the first connection
+    serve: bool = False  # this computer works for others
+    share: bool = False  # and they may show the subtitles of this one
     model: str = "auto"  # speech model for every language but Hebrew, a name of catalog.GENERAL; auto: what suits the device
     hebrew_model: str = "auto"  # a name of catalog.HEBREW
-    mode: str = "live"  # live; browser: YouTube look-ahead; delayed: one app's sound held back; mirror: a window's picture and sound held back
+    mode: str = "live"  # live; browser: YouTube look-ahead; delayed: one app's sound held back; mirror: a window's picture and sound held back; watch: the subtitles of another computer
     app: str = ""  # program file name of the app, or of the window's app, to delay
     delay: float = 10.0  # s
     picture_later: float = 0.0  # s; the user's own correction of a delayed window's picture against its sound
@@ -54,8 +61,11 @@ class Settings:
 GENERAL = ("whisper-large", "stock-turbo", "whisper-small", "whisper-base")  # from the most accurate to the quickest
 HEBREW = ("ivrit-large", "ivrit-turbo")
 LIMITS = {"delay": (3.0, 60.0), "picture_later": (-0.5, 0.5), "font_size": (12, 90), "box_opacity": (0, 100), "opacity": (20, 100), "width": (30, 100), "x": (0.0, 1.0), "y": (0.05, 1.0)}
-CHOICES = {"interface": ("", *INTERFACE), "device": ("auto", "cuda", "cpu"), "model": ("auto", *GENERAL), "hebrew_model": ("auto", *HEBREW), "edge": ("none", "outline", "shadow"),
-          "translate_to": ("", *TARGETS), "mode": ("live", "browser", "delayed", "mirror"), "language": ("auto", *NAMES)}
+MODES = ("live", "browser", "delayed", "mirror", "watch")
+if sys.platform != "win32" and not os.environ.get("DISPLAY"):
+    MODES = tuple(m for m in MODES if m != "mirror")  # without X11, no program may see or cover the windows of others
+CHOICES = {"interface": ("", *INTERFACE), "device": ("auto", "cuda", "cpu", "far"), "model": ("auto", *GENERAL), "hebrew_model": ("auto", *HEBREW), "edge": ("none", "outline", "shadow"),
+          "translate_to": ("", *TARGETS), "mode": MODES, "language": ("auto", *NAMES)}
 NAMES_LETTERS = 150  # the engine has room for about this many in Hebrew, and for more in English
 COLORS = ("text_color", "box_color")
 KEYS = ("key_start", "key_hide", "key_smaller", "key_larger")

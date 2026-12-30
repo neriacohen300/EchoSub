@@ -2,12 +2,15 @@
 
 import json
 import logging
+import os
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
 log = logging.getLogger(__name__)
 
+ROOT = Path(__file__).resolve().parents[2]  # of the package
 HELPER = Path(__file__).resolve().parents[3] / "mirror/target/release/echosub_mirror.exe"
 
 
@@ -18,8 +21,12 @@ class DelayedPicture:
         self.error: str | None = None
         self.stats: dict = {}  # newest once-a-second report
         self.result: dict | None = None
-        self._process = subprocess.Popen([str(helper), "--hwnd", str(window), "--delay", str(delay), *extra], stdin=subprocess.PIPE,
-                                         stdout=subprocess.PIPE, text=True, encoding="utf-8", creationflags=subprocess.CREATE_NO_WINDOW)
+        if sys.platform == "win32":
+            program, how = [str(helper)], {"creationflags": subprocess.CREATE_NO_WINDOW}
+        else:
+            program, how = [sys.executable, "-m", "echosub.modes.x11_picture"], {"env": {**os.environ, "PYTHONPATH": str(ROOT)}}
+        self._process = subprocess.Popen([*program, "--hwnd", str(window), "--delay", str(delay), *extra], stdin=subprocess.PIPE,
+                                         stdout=subprocess.PIPE, text=True, encoding="utf-8", **how)
         self._reader = threading.Thread(target=self._read, name="delayed-picture", daemon=True)
         self._reader.start()
 
