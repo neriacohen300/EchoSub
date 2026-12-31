@@ -1,6 +1,7 @@
 """Live subtitles for whatever the PC is playing. Nothing is delayed, so they trail the speech by a few seconds."""
 
 import time
+from dataclasses import replace
 
 from ..audio import loopback
 from ..audio.loopback import LoopbackSource
@@ -8,7 +9,8 @@ from ..audio.source import RATE
 from ..audio.timeline import Timeline
 from ..languages import name
 from ..subtitles.cues import LiveCaptions
-from ..subtitles.model import Cue
+from ..subtitles.given import Followed
+from ..subtitles.model import Cue, Word
 from ..subtitles.transcript import Source
 from ..texts import tr
 from ..transcribe.engine import Engine
@@ -23,14 +25,24 @@ def heard(language: str | None, translate) -> str:
     return tr("{language} to {target}", language=name(language), target=name(translate.target)) if translate.possible(language) else tr("{language}, which cannot be translated", language=name(language))
 
 
+def too_slow() -> str:
+    return tr("Recognition cannot keep up, so some speech has no subtitles. Closing other programs or choosing a smaller speech model may help")
+
+
+def played(words: list[Word], timeline: Timeline) -> list[Word]:
+    """With the times that a player shows, which stand still while it is paused."""
+    return [replace(w, start=timeline.played(w.start * RATE) / RATE, end=timeline.played(w.end * RATE) / RATE) for w in words]
+
+
 class LiveSession:
     """One run from Start to Stop. `language` is a code of languages.NAMES or None for automatic."""
 
-    def __init__(self, engine: Engine, language: str | None, source=None, translate=None, tv=None):
-        """`tv`: a SpeakerChanges, for captions in the way of television."""
+    def __init__(self, engine: Engine, language: str | None, source=None, translate=None, tv=None, given=None):
+        """`tv`: a SpeakerChanges, for captions in the way of television. `given`: a Given, if the user can choose a subtitle file."""
         self._translate, self._captions = translate, LiveCaptions(translate=translate, tv=tv is not None)
         self._timeline, self._behind = Timeline(60), Recent()
         self._source = source or LoopbackSource()
+        self._followed = Followed(given, timed=False)
         self._worker = TranscriptionWorker(self._timeline, engine, self._on_words, language, speakers=tv)
 
     def start(self) -> None:
@@ -43,7 +55,10 @@ class LiveSession:
         self._worker.stop()
 
     def lines(self) -> list[Cue]:
-        return self._captions.lines(time.perf_counter())
+        clock, end = time.perf_counter(), self._timeline.end
+        newest = self._timeline.clock_at(end)
+        now = None if newest is None else self._timeline.played(end + (clock - newest) * RATE) / RATE
+        return self._followed.lines(now, self._captions.lines(clock))
 
     def sources(self) -> list[Source]:
         """For the transcript."""
@@ -60,6 +75,8 @@ class LiveSession:
             return tr("Loading the speech models…")
         if self._source.state is loopback.State.RECONNECTING:
             return tr("Waiting for a sound device…")
+        if self._worker.too_slow:
+            return too_slow()
         spoken = heard(self._worker.language, self._translate)
         return tr("Listening: {spoken}", spoken=spoken) if spoken else tr("Listening")
 
@@ -68,5 +85,6 @@ class LiveSession:
 
     def _on_words(self, words) -> None:
         self._captions.add(words, time.perf_counter())
+        self._followed.heard(played(words, self._timeline))
         if (heard_at := self._timeline.clock_at(int(words[-1].end * RATE))) is not None:
             self._behind.add(max(0.0, time.perf_counter() - heard_at))

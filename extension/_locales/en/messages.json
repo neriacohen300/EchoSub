@@ -1,6 +1,6 @@
 {
   "about": {
-    "message": "Sends the sound YouTube has loaded to the EchoSub program on your own PC, which shows subtitles on time. Needs EchoSub for Windows."
+    "message": "Sends the sound that YouTube, or a site you allow, has loaded to EchoSub on your own PC, for subtitles on time. Needs EchoSub."
   },
   "label": {
     "message": "Code shown in EchoSub"
@@ -22,5 +22,20 @@
   },
   "first": {
     "message": "Choose the YouTube mode in EchoSub to see the code. You type it only once."
+  },
+  "siteOff": {
+    "message": "EchoSub does not work on this site yet."
+  },
+  "siteOn": {
+    "message": "EchoSub works on this site."
+  },
+  "allow": {
+    "message": "Use EchoSub here too"
+  },
+  "stop": {
+    "message": "Stop using it here"
+  },
+  "siteNote": {
+    "message": "The browser will ask you. The sound of videos on this site then goes to EchoSub on this PC, and nowhere else. Protected films and some players do not work."
   }
 }

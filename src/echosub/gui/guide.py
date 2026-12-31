@@ -215,7 +215,7 @@ class GuideDialog(QDialog):
 
         self.connection = QLabel(objectName="status", wordWrap=True)
         self.extension_page = self._page(
-            tr("Add the browser extension"), tr("It gives EchoSub the sound YouTube has already loaded. It works on youtube.com only and sends to nobody but EchoSub on this PC."),
+            tr("Add the browser extension"), tr("It gives EchoSub the sound YouTube has already loaded. It works on youtube.com, and on other sites only if you allow it there. It sends to nobody but EchoSub on this PC."),
             words(tr("1.  In Brave or Chrome, open a new tab and go to this address:")), line(ADDRESS, tr("the address")),
             words(tr("2.  Turn on Developer mode. Press Load unpacked and choose this folder:")), line(str(folder), tr("the folder")),
             words(tr("3.  Click the EchoSub icon in the browser, perhaps behind the puzzle-piece button. Type this code and press Enter:")),

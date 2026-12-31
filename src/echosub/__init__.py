@@ -1,6 +1,6 @@
 """EchoSub: local synchronized subtitles for Windows PC audio."""
 
-__version__ = "0.8.0"  # also in pyproject.toml
+__version__ = "0.9.0"  # also in pyproject.toml
 
 import os
 

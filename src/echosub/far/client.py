@@ -183,8 +183,8 @@ class FarEngine:
     def free(self) -> None:
         self.link.close()
 
-    def transcribe(self, audio: np.ndarray, language: str, context: str) -> list[Word]:
-        said = self.link.ask({"do": "transcribe", "language": language, "context": context[-1000:], "names": self.names}, audio)
+    def transcribe(self, audio: np.ndarray, language: str, context: str, goes_on: bool = False) -> list[Word]:
+        said = self.link.ask({"do": "transcribe", "language": language, "context": context[-1000:], "names": self.names, "goes_on": goes_on}, audio)
         return [Word(str(text), float(start), float(end), float(probability), str(code)) for text, start, end, probability, code in said["words"]]
 
     def detect(self, audio: np.ndarray) -> dict[str, float]:

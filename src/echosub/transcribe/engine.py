@@ -11,6 +11,7 @@ from ..subtitles.model import Word
 
 log = logging.getLogger(__name__)
 Result = TypeVar("Result")
+UNHEARD = 2.0  # s
 AT_MOST = 30.0  # s between two second attempts; a model that fails more often is not usable
 
 
@@ -42,9 +43,24 @@ class SecondChance:
             raise
 
 
+class GoOn:
+    """A fault in our own code or a library costs the few seconds of sound it happened in, not the rest of the film. If it comes again soon, it ends the session."""
+
+    def __init__(self):
+        self._last = float("-inf")
+
+    def __call__(self, e: Exception) -> None:
+        """Raises `e` again if there is no point in going on. Errors that are meant for the user always end the session."""
+        if isinstance(e, EngineError) or time.monotonic() - self._last < AT_MOST:
+            raise e
+        self._last = time.monotonic()
+        log.error("a pass failed, going on after its sound", exc_info=e)
+
+
 class Engine(Protocol):
     def transcribe(self, audio: np.ndarray, language: str, context: str) -> list[Word]:
-        """Words in 16 kHz mono float32 audio, with times in seconds from its start."""
+        """Words in 16 kHz mono float32 audio, with times in seconds from its start. An engine that is `slow` also gets `goes_on`: true if the end of the
+        audio will be heard again, so that words of the last UNHEARD seconds may be left out where they cost much time."""
 
     def detect(self, audio: np.ndarray) -> dict[str, float]:
         """Probability of each supported language."""

@@ -14,6 +14,9 @@ log = logging.getLogger(__name__)
 JOINED = int(0.03 * RATE)  # samples; smaller gaps and overlaps are rounding in the file's time stamps
 
 
+SMALL_GAP = RATE // 20  # 50 ms
+
+
 class Spans:
     """Sorted, non-overlapping stretches [start, end) of whole numbers."""
 
@@ -66,7 +69,12 @@ class MediaAudio:
                     self._blocks[block] = np.zeros(self.BLOCK, np.float32)
                 self._blocks[block][at : at + len(part)] = part
                 done += len(part)
-            self._spans.add(position, position + len(samples))
+            # Stretches from two files seldom meet exactly. Browsers play over such gaps, so nothing must wait there either
+            before = max((b for _, b in self._spans.all if b <= position), default=None)
+            after = self._spans.next_start(position + len(samples))
+            start = position if before is None or position - before > SMALL_GAP else before
+            end = position + len(samples)
+            self._spans.add(start, end if after is None or after - end > SMALL_GAP else after)
 
     def read(self, start: int, end: int) -> np.ndarray:
         """Silence stands in for sound that is not there."""
@@ -93,13 +101,20 @@ class MediaAudio:
                     del self._blocks[block]
 
 
+def protected(init: bytes) -> bool:
+    """Whether the description at the beginning of a file says that the sound is encrypted, as in films from streaming services."""
+    if init.startswith(b"\x1a\x45\xdf\xa3"):
+        return b"\x50\x35" in init[init.find(b"\x6d\x80") :] if b"\x6d\x80" in init else False  # WebM: ContentEncryption within ContentEncodings
+    return b"enca" in init
+
+
 class PartDecoder:
     """Decodes one unbroken run of file bytes on its own thread, as they arrive."""
 
     def __init__(self, mime: str, offset: float, audio: MediaAudio, begins: Callable[[int], None] | None = None):
         """`begins` is called with the position of the first sound, before it is put into `audio`."""
         self._begins = begins
-        self._format = "webm" if "webm" in mime else "mp4"
+        self._format = "webm" if "webm" in mime else "mp3" if "audio/mpeg" in mime else "mp4"
         self._offset, self._audio = offset, audio
         self._ready = threading.Condition()
         self._data: deque[bytes] = deque()
@@ -139,7 +154,15 @@ class PartDecoder:
     def _run(self) -> None:
         import av  # slow to load, and already needed by faster-whisper
 
-        resampler, expected = None, 0
+        resampler, expected, position = None, 0, 0
+
+        def put(frame) -> None:
+            nonlocal position
+            for out in resampler.resample(frame):
+                x = out.to_ndarray().reshape(-1)
+                self._audio.put(position, x)
+                position += len(x)
+
         try:
             with av.open(self, format=self._format) as file:
                 stream = file.streams.audio[0]
@@ -148,16 +171,17 @@ class PartDecoder:
                         continue
                     at = round((frame.time + self._offset) * RATE)
                     if resampler is None or abs(at - expected) > JOINED:
+                        if resampler:
+                            put(None)  # the last ms, which it keeps until then
                         resampler = av.AudioResampler(format="flt", layout="mono", rate=RATE, threads=1)  # by itself it starts one for each core, and they live on until Python tidies up
                         position = expected = at
                         if self._begins:
                             self._begins(at)
                             self._begins = None
                     expected += frame.samples * RATE / frame.sample_rate
-                    for out in resampler.resample(frame):
-                        x = out.to_ndarray().reshape(-1)
-                        self._audio.put(position, x)
-                        position += len(x)
+                    put(frame)
+                if resampler:
+                    put(None)
         except (av.error.FFmpegError, IndexError, OSError) as e:
             if not self._closed:
                 self.failed = True

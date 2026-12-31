@@ -19,6 +19,8 @@ HOLD = 0.150  # s of late audio, arriving no faster than real time, needed to ca
 HELD_IDLE = 0.100  # s without data after which held audio is settled
 IDLE_AFTER = 0.300  # s without audio before silence is added while waiting
 IDLE_MARGIN = 0.150  # s the timeline then stays behind the clock
+REST = 1.0  # s of complete silence that count as a pause of the player. Quiet places of a film are hardly ever completely silent
+MOST_RESTS = 200  # kept one by one
 DRIFT_STEP = 0.0005  # s per second; follows slow differences between the audio and PC clocks
 
 
@@ -41,6 +43,9 @@ class Timeline:
         self._window_frames = 0
         self.silence_frames = 0
         self.pauses = 0
+        self._sounded = 0  # position after the last sample that is not complete silence
+        self._rested = 0  # samples of silence before those in `_rests`
+        self._rests: list[tuple[int, int]] = []  # complete silence of at least REST, which nearly always is a paused player
 
     @property
     def start(self) -> int:
@@ -51,6 +56,16 @@ class Timeline:
     def end(self) -> int:
         """Position after the newest sample."""
         return self._end
+
+    def played(self, position: float) -> float:
+        """`position` without the time in which nothing was played at all. It stands still during a pause."""
+        with self._lock:
+            out = position - self._rested
+            for start, end in self._rests:
+                out -= max(0.0, min(position, end) - start)
+            if self._end - self._sounded >= REST * RATE:
+                out -= max(0.0, position - self._sounded)
+            return out
 
     def read(self, position: int, frames: int) -> np.ndarray:
         """Copy of `frames` samples from `position`. Raises IndexError if any of them is not in memory."""
@@ -123,8 +138,16 @@ class Timeline:
         if late < 0:  # arrived earlier than thought possible: the estimate was too late
             self._rebase(self._base + late)
             late = 0.0
+        sounds = bool(x.any())
         with self._lock:
             n = len(x)
+            if sounds:
+                if self._end - self._sounded >= REST * RATE and self._sounded:
+                    self._rests.append((self._sounded, self._end))
+                    if len(self._rests) > MOST_RESTS:  # nobody asks for positions that old
+                        start, end = self._rests.pop(0)
+                        self._rested += end - start
+                self._sounded = self._end + n
             kept = x[-self._size :]
             at = (self._end + n - len(kept)) % self._size
             first = min(len(kept), self._size - at)

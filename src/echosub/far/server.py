@@ -212,7 +212,8 @@ class Server:
                 case "detect":
                     return {"languages": self._engine.detect(audio)}
                 case "transcribe":
-                    words = self._engine.transcribe(audio, _language(message), _text(message, "context"), _text(message, "names"))
+                    words = self._engine.transcribe(audio, _language(message), _text(message, "context"), _text(message, "names"),
+                                                    goes_on=message.get("goes_on") is True)
                     return {"words": [[w.text, w.start, w.end, w.probability, w.language] for w in words]}
                 case "watch":
                     return self._shown.wait(message.get("seen"), LOOK_AGAIN)

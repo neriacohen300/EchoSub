@@ -3,6 +3,7 @@
 import logging
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
 from enum import Enum
 
@@ -11,7 +12,7 @@ from ..audio.timeline import Timeline
 from ..subtitles.model import Word
 from ..texts import tr
 from . import SPEECH_RATE
-from .engine import Engine, EngineError
+from .engine import Engine, EngineError, GoOn
 from .language import LanguageTracker
 from .speakers import SpeakerChanges, Turns
 from .streaming import StreamingTranscriber
@@ -21,6 +22,7 @@ log = logging.getLogger(__name__)
 
 INTERVAL = 1.0  # s between passes
 MAX_BEHIND = 30.0  # s of waiting audio; older audio is skipped, never the newest
+TWICE_WITHIN = 300.0  # s; skipped twice in this time, the computer is too slow. Once can be a model being loaded
 
 
 class State(Enum):
@@ -44,11 +46,23 @@ class TranscriptionWorker:
         self.state = State.STOPPED
         self.last_error: str | None = None
         self.last_step = 0.0  # s the last step took
+        self._steps: deque[float] = deque(maxlen=5)
         self.skipped = 0.0  # s of audio never transcribed because we fell behind
+        self._skips: deque[float] = deque(maxlen=2)  # when
+
+    @property
+    def too_slow(self) -> bool:
+        """Speech is lost again and again, because recognition takes longer than the speech."""
+        return len(self._skips) == 2 and time.monotonic() - self._skips[0] < TWICE_WITHIN
 
     @property
     def language(self) -> str | None:
         return self._language.current
+
+    @property
+    def slow_step(self) -> float:
+        """s that a slow step takes, going by the last few; a single outlier does not count."""
+        return sorted(self._steps)[-2] if len(self._steps) > 1 else self.last_step
 
     def start(self) -> None:
         self._thread.start()
@@ -60,15 +74,20 @@ class TranscriptionWorker:
             self._thread.join()
 
     def _run(self) -> None:
-        self.state = State.LOADING
+        self.state, go_on = State.LOADING, GoOn()
         try:
-            stream = StreamingTranscriber(self._engine, find_speech, self._language, max(self._audio.start, self._audio.end))
+            stream = self._stream()
             self._load()
             self.state = State.RUNNING
             while not self._stop.is_set():
                 began = time.perf_counter()
-                self._step(stream)
+                try:
+                    self._step(stream)
+                except Exception as e:
+                    go_on(e)
+                    stream = self._stream()
                 self.last_step = time.perf_counter() - began
+                self._steps.append(self.last_step)
                 self._stop.wait(max(0.05, INTERVAL - self.last_step))
             self.state = State.STOPPED
         except EngineError as e:  # shown to the user, who decides; never switch to another device silently
@@ -77,6 +96,10 @@ class TranscriptionWorker:
         except Exception:  # a fault in our own code must not look like silence
             log.exception("transcription stopped unexpectedly")
             self.last_error, self.state = tr("Transcription stopped because of an internal error. Details are in the log."), State.FAILED
+
+    def _stream(self) -> StreamingTranscriber:
+        """For what is said from now on."""
+        return StreamingTranscriber(self._engine, find_speech, self._language, max(self._audio.start, self._audio.end))
 
     def _load(self) -> None:
         if prepare := getattr(self._engine, "prepare", None):
@@ -87,6 +110,7 @@ class TranscriptionWorker:
         first = max(self._audio.start, end - int(MAX_BEHIND * SPEECH_RATE))
         if stream.end < first:
             self.skipped += (first - stream.end) / SPEECH_RATE
+            self._skips.append(time.monotonic())
             log.warning("transcription fell behind, skipped %.1f s", (first - stream.end) / SPEECH_RATE)
             stream.skip_to(first)
         stream.add(self._audio.read(stream.end, end - stream.end))

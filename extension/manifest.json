@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
   "name": "EchoSub",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "default_locale": "en",
   "description": "__MSG_about__",
   "homepage_url": "https://github.com/neriacohen300/EchoSub",
   "minimum_chrome_version": "111",
   "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAkqByVNIQSqbZcsUa9hwFWYpyjhAMb3h1+GHRm/rTXsV3MSSX+xAWwTyXCCh9JviLwzjl2ix6u9evqmrHUAxoWnWqvSos7GpdWsuDDQ2ssx71kMIWNwKBoHkfrBN3ZRp9yAuZHemCdWAUmiIGl1I6XJBA+/585s4QiTTNebB7QVpnIBU4Am+lNpcBzktU7QzMUJDhRbauml3yH5gUzoBQ2+2je/yrB/vdtHFvCbUN32p7vjSyIJwppdTLfc5VhiOhMUOh+lt1VtmKyliPSJSNCWzU6cnmb3H4Ij6pEjzsMeYovVI3JBN0mqcC8IjdaDw6oHuRxvSWii3pCrjAJqsFtwIDAQAB",
-  "permissions": ["storage"],
+  "permissions": ["storage", "scripting", "activeTab"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
   "action": { "default_popup": "popup.html", "default_title": "EchoSub",
     "default_icon": { "16": "icons/16.png", "32": "icons/32.png" } },
   "host_permissions": [
@@ -25,6 +26,7 @@
       "js": [
         "hook.js"
       ],
+      "all_frames": true,
       "run_at": "document_start",
       "world": "MAIN"
     },
@@ -35,6 +37,7 @@
       "js": [
         "relay.js"
       ],
+      "all_frames": true,
       "run_at": "document_start"
     }
   ]

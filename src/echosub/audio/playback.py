@@ -188,7 +188,7 @@ class DelayedPlayer:
                         pass
                 except (OSError, ValueError, StopIteration) as e:
                     if self.last_error is None:
-                        log.warning("delayed output could not be opened: %s", e)
+                        log.warning("delayed output could not be opened: %s", str(e) or "there is none")
                     self.last_error = tr("No sound output is available") if isinstance(e, StopIteration) else str(e)
                     self._stop.wait(0.5)
                 self.playing = False

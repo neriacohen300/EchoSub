@@ -15,7 +15,7 @@ import numpy as np
 from ..languages import SENTENCE_END, join
 from ..subtitles.model import Word
 from . import SPEECH_RATE as RATE
-from .engine import Engine
+from .engine import UNHEARD, Engine
 from .language import LanguageTracker
 
 KEEP = 10.0  # s of finished audio kept as listening context
@@ -95,6 +95,7 @@ class StreamingTranscriber:
         self._passed = self._detected = start  # how much audio the last pass and language check had seen
         self._detect_every = DETECT_EVERY
         self._one_pass = getattr(engine, "slow", False)  # never two passes in one step
+        self._unheard = 0.0  # s at the end that the last pass may have left out
         self.passes = 0
 
     @property
@@ -112,7 +113,7 @@ class StreamingTranscriber:
         """Position up to which the words are final, or nothing was said."""
         if self._previous:
             return int(self._previous[0].start * RATE)
-        return self.end if self._language.current else self._done
+        return max(self._done, self.end - int(self._unheard * RATE)) if self._language.current else self._done
 
     def add(self, audio: np.ndarray) -> None:
         self._audio = np.concatenate((self._audio, audio))
@@ -158,7 +159,8 @@ class StreamingTranscriber:
                 return out
         if self.end - self._passed < NEW_AUDIO * RATE and commit_before is None:
             return out
-        words = self._pass(self._audio, undecided_ok=False)
+        # What was said before `complete` is not heard again.
+        words = self._pass(self._audio, undecided_ok=False, goes_on=self._one_pass and complete <= length - UNHEARD)
         if words is None:
             return out
         agreed = 0
@@ -193,8 +195,8 @@ class StreamingTranscriber:
             if after - before > FORGET or self._done - self._start > KEEP * RATE:
                 self._cut(min(cut, self._done))
 
-    def _pass(self, audio: np.ndarray, undecided_ok: bool) -> list[Word] | None:
-        """Uncommitted words in `audio`, which begins at the window start. None if the language is not known yet."""
+    def _pass(self, audio: np.ndarray, undecided_ok: bool, goes_on: bool = False) -> list[Word] | None:
+        """Uncommitted words in `audio`, which begins at the window start. None if the language is not known yet. `goes_on`: see Engine."""
         if not self._language.fixed:
             fresh = audio[max(0, self._done - self._start) :]  # finished audio may be in the previous language
             seconds = len(fresh) / RATE
@@ -214,8 +216,9 @@ class StreamingTranscriber:
         self._passed = self.end
         self.passes += 1
         offset = self._start / RATE
+        self._unheard = UNHEARD if goes_on else 0.0
         words = [Word(w.text, w.start + offset, w.end + offset, w.probability, w.language)
-                 for w in self._engine.transcribe(audio, self._language.current, self._context)]
+                 for w in self._engine.transcribe(audio, self._language.current, self._context, **({"goes_on": True} if goes_on else {}))]
         words = words[after_committed(self._committed, words) :]
         # A cut lies right behind a committed word, whose tail may be heard again.
         if words and not self._committed and self._last and words[0].start - self._last.end < 0.3 \

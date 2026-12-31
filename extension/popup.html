@@ -15,6 +15,12 @@
   button:hover { background: #4680f2; }
   :focus-visible { outline: 2px solid #7aa7ff; outline-offset: 2px; }
   p { margin: 12px 0 0; color: #a9afba; }
+  section { margin-top: 16px; padding-top: 14px; border-top: 1px solid #343842; }
+  section p { margin: 0 0 10px; }
+  section b { color: #e8eaed; overflow-wrap: anywhere; }
+  section button { width: 100%; }
+  section button.off { background: #2a2d35; border-color: #434854; }
+  small { display: block; margin-top: 10px; color: #a9afba; font-size: 12px; }
   p.bad { color: #ff9b9b; }
 </style>
 </head>
@@ -27,6 +33,11 @@
   <button>Save</button>
 </form>
 <p role="status"></p>
+<section hidden>
+  <p><b dir="ltr"></b><br><span></span></p>
+  <button type="button"></button>
+  <small></small>
+</section>
 <script src="popup.js"></script>
 </body>
 </html>

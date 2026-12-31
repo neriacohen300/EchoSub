@@ -22,10 +22,14 @@ from ..config import NAMES_LETTERS, Settings, tidy_names
 from ..languages import FIRST, NAMES, RIGHT_TO_LEFT, TARGETS
 from ..modes.measures import Measures
 from ..overlay.window import SubtitleWindow, know_all_letters
+from ..opensubtitles import OpenSubtitles
+from ..subtitles.given import Given
 from ..subtitles.keeper import Keeper
+from ..subtitles.load import ENDINGS
 from ..subtitles.transcript import Transcript
 from ..texts import LANGUAGE, LANGUAGES, aligned, choose, tr
 from .design import DesignDialog
+from .given import GivenDialog
 from .guide import GuideDialog
 from .computers import ComputersPart, side_by_side
 from .parts import CalmWheel, Cards, KeyButton, Row, Tick, Tile, heading, icon, scrolling
@@ -63,7 +67,8 @@ NOTES = {
               "and \"Show them the subtitles of this one\" turned on under Settings. Nothing is heard or recognized here."),
     "live": tr("Subtitles appear about 2 to 3 seconds after the speech. The sound and the video are not delayed."),
     "browser": tr("Subtitles are made from sound the browser has already loaded, so they are on time. Needs the "
-               "EchoSub extension in Brave or Chrome; the setup guide, under Settings, helps you to add it."),
+               "EchoSub extension in Brave or Chrome; the setup guide, under Settings, helps you to add it. For another site than YouTube, "
+               "open its video, click the extension's icon and allow the site there. Not every site works."),
     "delayed": tr("You hear the app late, with subtitles on time. Its video is NOT delayed and runs ahead, so this suits podcasts, radio and "
                "other sound. While it runs, EchoSub keeps the app turned down in the Windows Volume Mixer, and puts it back when you stop."),
     "mirror": tr("A copy of the window covers it, with picture and sound late and subtitles on time. Clicks and keys still work, but you see and "
@@ -128,6 +133,8 @@ class ControlWindow(QWidget):
     `report(status, screens)` makes the technical details of a problem report. `outputs()` gives the sound devices. `use_keys(keys)` replaces the
     shortcut keys and returns the names of those that are not free; `key_pressed` has to be emitted with the name of a key that was pressed.
 
+    `given` holds the subtitle file the user chose; `fitting(script, video)` and `compares(heard)` are for its dialog.
+
     Sessions are stopped on a helper thread, because a running transcription pass has to finish first.
     """
 
@@ -143,8 +150,10 @@ class ControlWindow(QWidget):
                  report: Callable[[str, str], str] = lambda status, screens: "", outputs: Callable[[], list[OutputDevice]] = list,
                  use_keys: Callable[[dict[str, str]], set[str]] | None = lambda keys: set(),
                  new_file: Callable[[Settings, Path], object] | None = None, rest: Callable[[], None] = lambda: None,
-                 computers: Computers | None = None):
+                 computers: Computers | None = None,
+                 given: Given | None = None, fitting: Callable | None = None, compares: Callable[[str], bool] = lambda heard: True):
         super().__init__()
+        self.given, self._fitting, self._compares, self.given_dialog, self._service = given or Given(), fitting or (lambda script, video: None), compares, None, OpenSubtitles()
         self._settings, self._save, self._overlay, self._new_session = settings, save, overlay, new_session
         self._apps, self._windows, self._remark = apps, windows, remark
         self._session = None
@@ -325,7 +334,7 @@ class ControlWindow(QWidget):
         self.extension_state = QLabel()
         show_code = QPushButton(tr("Show code"))
         show_code.clicked.connect(lambda: self.show_page("settings", self.code))
-        self.extension_hint = QLabel(tr("On the browser's extensions page, press the round arrow on EchoSub's card. Then reload the YouTube page."), objectName="note", wordWrap=True)
+        self.extension_hint = QLabel(tr("On the browser's extensions page, press the round arrow on EchoSub's card. Then reload the page with the video."), objectName="note", wordWrap=True)
         self.extension_hint.hide()
         extension = QWidget()
         line = QHBoxLayout(extension)
@@ -337,12 +346,15 @@ class ControlWindow(QWidget):
         type_code = QPushButton(tr("Enter code"))
         type_code.clicked.connect(lambda: self.computers and self.show_page("settings", self.computers.far_code))
         other = side_by_side(self.other_state, type_code)
+        self.from_file = QPushButton()
+        self.from_file.clicked.connect(self.show_given)
         rows = {name: Row(text, control, tip) for name, text, control, tip in (
             ("app", tr("&App"), self.app, ""), ("window", tr("&Window"), self.window_box, ""), ("delay", tr("&Delay"), self.delay, ""), ("shift", tr("&Picture"), self.shift, ""),
             ("extension", tr("Browser extension"), extension, ""), ("other", tr("Other computer"), other, ""), ("language", tr("Spoken &language"), self.language, ""), ("target", tr("&Translate to"), self.target, ""),
-            ("tv", tr("T&V captions"), self.tv, TV))}
+            ("tv", tr("T&V captions"), self.tv, TV), ("given", tr("Subtitles from a file"), self.from_file, tr("Shows the subtitles of a file at the right moment, in place of those EchoSub makes.")))}
         self._only_in = {rows["app"]: ("delayed",), rows["window"]: ("mirror",), rows["delay"]: ("delayed", "mirror"), rows["shift"]: ("mirror",), rows["extension"]: ("browser",), rows["other"]: (WATCH,),
-                         **{rows[name]: tuple(m for m in POSSIBLE if m != WATCH) for name in ("language", "target", "tv")}}
+                         **{rows[name]: tuple(m for m in POSSIBLE if m != WATCH) for name in ("language", "target", "tv", "given")}}
+        self._name_given()
         self.behind = Tile(tr("Behind the speech"), tr("How long after the words their subtitles come."))
         self.ahead = Tile(tr("Ready ahead"), tr("YouTube: how much of the video already has subtitles. Delayed sound: how much is held back."))
         self.works_on, self.listens_to = Tile(tr("Works on")), Tile(tr("Listens to"))
@@ -545,12 +557,16 @@ class ControlWindow(QWidget):
         return "\n".join(said + bad)
 
     def dragEnterEvent(self, event) -> None:
-        if self._dropped(event) and self._free_for_files():
+        files = self._dropped(event)
+        if files and (files[0].suffix.lower() in ENDINGS or self._free_for_files()):
             event.acceptProposedAction()
 
     def dropEvent(self, event) -> None:
         files = self._dropped(event)
         event.acceptProposedAction()
+        if files[0].suffix.lower() in ENDINGS:
+            QTimer.singleShot(0, self, lambda: (self.show_given(), self.given_dialog.read(files[0])))
+            return
         self.show_page("transcript")
         QTimer.singleShot(0, self, lambda: self.open_files(files))  # a question about a download must not keep the other program waiting
 
@@ -595,6 +611,23 @@ class ControlWindow(QWidget):
         self._settings.save_transcripts = on
         self._save()
         self.save_transcripts()
+
+    def show_given(self) -> None:
+        if not self.given_dialog:
+            language = self._settings.translate_to or LANGUAGE
+            self.given_dialog = GivenDialog(self.given, self._service, self._fitting, self._compares, lambda: self._session is not None, self._about, language, self)
+            self.given_dialog.changed.connect(self._name_given)
+        self.given_dialog.show()  # beside the windows, because the video goes on
+        self.given_dialog.raise_()
+
+    def _about(self) -> str:
+        """The name of what is watched, to search for."""
+        sources = self._session.sources() if self._session and self._settings.mode == "browser" else []
+        return sources[-1].title if sources else ""
+
+    def _name_given(self) -> None:
+        script = self.given.script
+        self.from_file.setText(self.from_file.fontMetrics().elidedText(script.title, Qt.TextElideMode.ElideMiddle, 210) if script else tr("Choose…"))
 
     def show_report(self) -> None:
         status, size = self.status.text(), screens()
@@ -836,7 +869,7 @@ class ControlWindow(QWidget):
         old = bool(self._settings.mode == "browser" and session and session.extension and session.outdated)
         self.extension_hint.setVisible(old)
         if self._settings.mode == "browser":
-            state = {None: tr("Waiting for a YouTube page"), True: tr("Connected"), False: tr("Its code is wrong")}[session.extension] if session else tr("Checked after Start")
+            state = {None: tr("Waiting for a page with a video"), True: tr("Connected"), False: tr("Its code is wrong")}[session.extension] if session else tr("Checked after Start")
             if old:
                 state = tr("Out of date")
             if state != self.extension_state.text():
@@ -955,7 +988,8 @@ class ControlWindow(QWidget):
         self.status.setText(aligned(text))
         self.start.setText(tr("Stop") if session else tr("Start"))
         ready = {"live": True, "browser": True, "delayed": bool(self._settings.app), "mirror": self._chosen_window() is not None, WATCH: bool(self._settings.far_code)}[self._settings.mode]
-        self.start.setEnabled(self._stopping is None and not self._asking and (session is not None or ready))
+        fitting = self.given_dialog is not None and self.given_dialog.fitting  # it uses the speech model
+        self.start.setEnabled(self._stopping is None and not fitting and not self._asking and (session is not None or ready))
         self.guide_button.setEnabled(self.start.text() == tr("Start") and self._stopping is None and not self._asking)  # both would use the browser connection
         mark(self.start, "running", bool(session))
         mark(self.status, "failed", failed)
@@ -967,7 +1001,7 @@ class ControlWindow(QWidget):
         self._transcript_timer.stop()
         self._save_timer.stop()
         self._start_again = False
-        for dialog in (self.guide, self.report):
+        for dialog in (self.guide, self.report, self.given_dialog):
             if dialog:
                 dialog.close()
         self._overlay.hide()

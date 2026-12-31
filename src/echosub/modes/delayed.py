@@ -15,12 +15,13 @@ from ..audio.loopback import LoopbackSource
 from ..audio.source import RATE
 from ..audio.timeline import Timeline
 from ..subtitles.cues import LATENCY, TimedCaptions
+from ..subtitles.given import Followed
 from ..subtitles.model import Cue
 from ..subtitles.transcript import Source
 from ..texts import LANGUAGE, tr
 from ..transcribe.engine import Engine
 from ..transcribe.worker import State, TranscriptionWorker
-from .live import heard
+from .live import heard, played, too_slow
 from .measures import Measures, Recent
 
 if sys.platform == "win32":
@@ -37,6 +38,7 @@ log = logging.getLogger(__name__)
 
 KEEP_EVERY = 0.5  # s between looks at the app's volume
 NEEDED_AHEAD = 1.5  # s before a word is heard, its best text so far is used. More if passes are slow
+RESERVE = 1.15  # with exactly the time of two passes, one subtitle in four came a moment late on the processor
 
 
 class SessionEnded(Exception):
@@ -47,15 +49,15 @@ class DelayedSession:
     """One run from Start to Stop. `is_app` picks the app's entries in the Volume Mixer; `name` is for messages."""
 
     def __init__(self, engine: Engine, language: str | None, name: str, is_app: Callable[[MixerEntry], bool], delay: float, marker: Path,
-                 output: str | None = None, translate=None, tv=None):
-        """`tv`: a SpeakerChanges, for captions in the way of television."""
+                 output: str | None = None, translate=None, tv=None, given=None):
+        """`tv`: a SpeakerChanges, for captions in the way of television. `given`: a Given, if the user can choose a subtitle file."""
         self._name, self._delay = name, delay
         self.timeline = Timeline(delay + 30)
         self.app = QuietedApp(marker, is_app)
         self.source = LoopbackSource(pid=lambda: self.app.pid)
         self.player = DelayedPlayer(self.timeline, delay, output)
         self.captions = TimedCaptions(self.player, delay, getattr(engine, "latency", LATENCY), translate, tv is not None)
-        self._translate, self._behind = translate, Recent()
+        self._translate, self._behind, self._followed = translate, Recent(), Followed(given, timed=False)
         self.worker = TranscriptionWorker(self.timeline, engine, self._on_words, language, self._due, tv)
         self._error: str | None = None
         self._stop = threading.Event()
@@ -76,7 +78,7 @@ class DelayedSession:
             begin = self.timeline.clock_at(self.timeline.start)
             left = None if begin is None else begin + self._delay - time.perf_counter()
             return [Cue(-1, 0, 0, tr("EchoSub: starting in {left} s", left=max(1, round(left))), LANGUAGE)] if left is not None else []
-        return self.captions.lines()
+        return self._followed.lines(self.timeline.played(self.player.now() * RATE) / RATE, self.captions.lines())
 
     def sources(self) -> list[Source]:
         """For the transcript."""
@@ -88,6 +90,7 @@ class DelayedSession:
 
     def _on_words(self, words) -> None:
         self.captions.add(words)
+        self._followed.heard(played(words, self.timeline))
         if (now := self.player.now()) is not None:
             self._behind.add(max(0.0, now - words[0].start))
 
@@ -115,13 +118,17 @@ class DelayedSession:
             return self.player.last_error
         if self.player.now() is None:
             return tr("Holding back {delay:g} seconds of sound…", delay=self._delay)
+        if self.worker.too_slow:
+            return too_slow()
+        if 2 * self.worker.slow_step > self._delay:
+            return tr("Recognition takes too long for a delay of {delay:g} s, so some subtitles come late or not at all. A longer delay helps", delay=self._delay)
         language = heard(self.worker.language, self._translate)
         return tr("{name}, {delay:g} s late", name=self._name, delay=self._delay) + (f": {language}" if language else "")
 
     def _due(self) -> float | None:
         now = self.player.now()
-        # A pass that begins now brings its words after one pass, and the next one after two.
-        return None if now is None else now + max(NEEDED_AHEAD, 2 * self.worker.last_step)
+        # A pass that begins now brings its words after one pass, and the next one after two. They do not all take the same time.
+        return None if now is None else now + max(NEEDED_AHEAD, 2 * RESERVE * self.worker.slow_step)
 
     def _run(self) -> None:
         started = []

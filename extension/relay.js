@@ -1,7 +1,7 @@
 // Keeps the sound of this page until EchoSub has it, so that EchoSub can be started in the middle of a video.
 (() => {
   const PAGE = crypto.randomUUID();
-  const KEEP = 60e6, BATCH = 1e6; // bytes kept per page, and sent at once
+  const KEEP = 60e6, KEEP_MIXED = 150e6, BATCH = 1e6; // bytes kept per page, the same if the picture is in them too, and sent at once
   let pieces = [], first = 0, kept = 0; // pieces[0] has the number `first`
   let state = null, sent = 0, busy = false, wait = 0;
 
@@ -15,7 +15,7 @@
     } else if (m.kind === "audio") {
       pieces.push(m);
       kept += m.data.byteLength;
-      while (kept > KEEP && pieces.length > 1) { kept -= pieces.shift().data.byteLength; first++; }
+      while (kept > (/^video/i.test(m.mime) ? KEEP_MIXED : KEEP) && pieces.length > 1) { kept -= pieces.shift().data.byteLength; first++; }
     }
   });
 
@@ -38,7 +38,7 @@
         size += pieces[i].data.byteLength;
         batch.push({ ...pieces[i], data: text(pieces[i].data) });
       }
-      const reply = await chrome.runtime.sendMessage({ page: PAGE, state, title: document.title, from, pieces: wait ? [] : batch });
+      const reply = await chrome.runtime.sendMessage({ page: PAGE, state, title: document.title, site: location.hostname, from, pieces: wait ? [] : batch });
       if (reply && Number.isInteger(reply.next)) { sent = reply.next; wait = 0; again = reply.hold === true; } // the number EchoSub wants next; 0 after it was started
       else wait = 4; // EchoSub is not running or does not accept the code: only ask again now and then
     } catch { wait = 40; } // the extension was reloaded; this page needs a reload too

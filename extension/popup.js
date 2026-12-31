@@ -8,6 +8,11 @@ const ENGLISH = {
   saved: "Code saved. To check it, choose the YouTube mode in EchoSub and press Start, then save again.",
   length: "The code has 8 letters and digits.",
   first: "Choose the YouTube mode in EchoSub to see the code. You type it only once.",
+  siteOff: "EchoSub does not work on this site yet.",
+  siteOn: "EchoSub works on this site.",
+  allow: "Use EchoSub here too",
+  stop: "Stop using it here",
+  siteNote: "The browser will ask you. The sound of videos on this site then goes to EchoSub on this PC, and nowhere else. Protected films and some players do not work.",
 };
 const text = (name) => chrome.i18n.getMessage(name) || ENGLISH[name];
 const input = document.querySelector("input"), status = document.querySelector("p");
@@ -43,3 +48,34 @@ chrome.storage.local.get("code").then(({ code }) => {
   input.value = `${code.slice(0, 4)}-${code.slice(4)}`;
   check();
 });
+
+// The site of the tab in front. Players often sit in a frame of another site, so those that are large are asked for too.
+const LARGE = 200 * 150;
+async function site() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!/^https?:/.test(tab?.url ?? "")) return; // the browser's own pages
+  const { hostname, origin } = new URL(tab.url);
+  if (hostname === "www.youtube.com" || hostname === "youtube.com") return;
+  const frames = await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: (least) => [...document.querySelectorAll("iframe")].filter((f) => f.clientWidth * f.clientHeight >= least).map((f) => f.src),
+    args: [LARGE],
+  }).then(([{ result }]) => result, () => []);
+  // Without the port, which such patterns do not know
+  const patterns = [...new Set([origin, ...frames].filter((u) => /^https?:/.test(u)).map((u) => new URL(u)).map((u) => `${u.protocol}//${u.hostname}/*`))]
+    .filter((p) => p !== "https://www.youtube.com/*");
+  const part = document.querySelector("section"), button = part.querySelector("button");
+  const on = await chrome.permissions.contains({ origins: patterns });
+  part.querySelector("b").textContent = hostname;
+  part.querySelector("span").textContent = text(on ? "siteOn" : "siteOff");
+  part.querySelector("small").textContent = on ? "" : text("siteNote");
+  button.textContent = text(on ? "stop" : "allow");
+  button.className = on ? "off" : "";
+  button.addEventListener("click", () => {
+    chrome.storage.session.set({ reload: tab.id });
+    const change = on ? chrome.permissions.remove({ origins: patterns }) : chrome.permissions.request({ origins: patterns });
+    change.then(() => window.close(), () => {});
+  });
+  part.hidden = false;
+}
+site();

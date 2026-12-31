@@ -6,6 +6,7 @@ import os
 import site
 import sys
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +15,7 @@ from ..languages import NAMES, SENTENCE_END, WITHOUT_SPACES
 from ..subtitles.model import Word
 from ..texts import tr
 from . import SPEECH_RATE as RATE
-from .engine import EngineError, SecondChance
+from .engine import UNHEARD, EngineError, SecondChance
 
 log = logging.getLogger(__name__)
 
@@ -85,11 +86,28 @@ def fitting(names: str, model) -> str:
     return ", ".join(kept)
 
 
+class Scrap(Exception):
+    """Only a moment of sound is left."""
+
+
+def without_scraps(encode, longest: Callable[[], float]):
+    """If Whisper ends its text just before the end of the sound, faster-whisper starts again for the rest, which costs as much as 30 s of sound. On the
+    processor that made every sixth pass of Hebrew speech twice as long, mostly for the silence behind the last word. `longest`: s of a scrap."""
+    def careful(features: np.ndarray):
+        if not features[..., round(longest() * 100):].any():  # filled up with zeros
+            raise Scrap
+        return encode(features)
+
+    return careful
+
+
 def until_sliver(segments):
     """If 10 ms of sound are left after the last words, faster-whisper 1.2.1 finds "Thank you." in them and then fails to give it a time. Everything
     before is good, so this ends there instead of losing it."""
     try:
         yield from segments
+    except Scrap:
+        return
     except IndexError as e:
         if "boolean index" not in str(e):
             raise
@@ -105,10 +123,15 @@ def added_at_end(segment) -> bool:
 # From the most to the least precise. int8 needs about half the graphics memory and is as fast (S1). On the processor it is the fastest.
 PRECISIONS = {"cuda": ("float16", "int8_float16", "int8"), "cpu": ("int8",)}  # cards from before 2016 only do the last
 # s after which 95% of words are final, in the worst of the long test recordings. For the processor: i5-14400F, 150 s of Hebrew
-# (English 17.5). Delayed modes have deadlines, so words come sooner there
+# (English 17.5; dense Hebrew with automatic language 20.9). Delayed modes have deadlines, so words come sooner there
 LATENCY = {"cuda": 2.9, "cpu": 15.3}
 LATENCY_FULL = 4.0  # full-size models on the graphics card, worst of Hebrew (English 3.0)
 LATENCY_SMALL = {"whisper-small": 8.5, "whisper-base": 6.5}  # on the processor, 60 s of English
+# Whisper always looks at 30 s, silence or not, and on the processor that is nearly the whole cost of a language check. 10 s are enough if they hold
+# some speech: then the check takes 1.0 instead of 4.6 s (i5-14400F). Small models need the 30 s, and are quick. Transcribing like that is no good:
+# it makes Whisper repeat itself (TD-038).
+SHORT_CHECK, SHORT_NEEDS = 10, 4  # s looked at, s of sound that must be there
+SCRAP = 0.35  # s; too short for a word
 CHOOSE_PROCESSOR = tr('To go on without it, choose "Processor" under "Run on". That is much slower.')
 
 
@@ -145,6 +168,7 @@ class WhisperEngine:
         self._loaded = {}
         self._lock = threading.Lock()
         self._try = SecondChance(self.free)
+        self._now = threading.local()  # about the pass of this thread; other computers have threads of their own
         self._language: str | None = None
         self.reduced = False  # a model runs with less precision because memory was short
         self.wanted: str | None = None  # language whose model was missing
@@ -220,6 +244,8 @@ class WhisperEngine:
                 log.warning("not enough memory for the %s model on %s with %s", language, self.device, precision)
                 continue
             log.info("loaded %s model on %s, %s", language, self.device, precision)
+            if self.device == "cpu":
+                model.encode = without_scraps(model.encode, lambda: getattr(self._now, "scrap", SCRAP))
             self.reduced = self.reduced or precision != precisions[0]
             return model
         raise self._memory_error()
@@ -232,7 +258,7 @@ class WhisperEngine:
     def _failed(self, what: str, e: RuntimeError) -> EngineError:
         return self._memory_error() if out_of_memory(e) else EngineError(tr("{what} failed: {problem}", what=what, problem=e))
 
-    def transcribe(self, audio: np.ndarray, language: str, context: str, names: str | None = None) -> list[Word]:
+    def transcribe(self, audio: np.ndarray, language: str, context: str, names: str | None = None, goes_on: bool = False) -> list[Word]:
         """`names` in place of our own: another computer asks for its user."""
         before = prompt(context, language)
         added = SILENCE if before and before == STYLE.get(language) else 0.0
@@ -248,10 +274,13 @@ class WhisperEngine:
             )
             return list(until_sliver(segments))  # the work happens while they are read
 
+        self._now.scrap = UNHEARD if goes_on else SCRAP
         try:
             segments = self._try(work)
         except RuntimeError as e:
             raise self._failed(tr("Transcription"), e) from e
+        finally:
+            self._now.scrap = SCRAP
         if segments and segments[-1].words and added_at_end(segments[-1]):
             segments.pop()
         words: list[Word] = []
@@ -273,8 +302,19 @@ class WhisperEngine:
         return words
 
     def detect(self, audio: np.ndarray) -> dict[str, float]:
+        def work() -> list[tuple[str, float]]:
+            model = self.load(DETECTOR)
+            if self.device != "cpu" or self._path(DETECTOR).name in LATENCY_SMALL or len(audio) < SHORT_NEEDS * RATE:
+                return model.detect_language(audio)[2]
+            frames = SHORT_CHECK * 100
+            sound = model.feature_extractor(audio[-SHORT_CHECK * RATE:])[..., :frames]
+            sound = np.pad(sound, ((0, 0), (0, frames - sound.shape[-1])))
+            return [(token[2:-2], p) for token, p in model.model.detect_language(model.encode(sound))[0]]
+
         try:
-            _, _, every = self._try(lambda: self.load(DETECTOR).detect_language(audio))
+            every = self._try(work)
+        except Scrap:
+            return {}  # nobody can tell
         except RuntimeError as e:
             raise self._failed(tr("Language detection"), e) from e
         return {code: float(p) for code, p in every if code in NAMES}

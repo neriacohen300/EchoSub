@@ -74,6 +74,30 @@ class SoundFile:
                 position += len(sound)
                 yield sound
 
+    def pieces(self, start: float, seconds: float, step: float) -> Iterator[np.ndarray]:
+        """`seconds` of sound from `start` on, in pieces of `step`; fewer at the end of the file. For one place after the other."""
+        import av
+
+        self._file.seek(int((start + self._zero) * av.time_base))
+        resampler, position, first, last = av.AudioResampler("flt", "mono", RATE, threads=1), None, round(start * RATE), round((start + seconds) * RATE)
+        waiting, size = np.zeros(0, np.float32), round(step * RATE)
+        for frame in self._frames():
+            if frame is not None:
+                if position is None:
+                    position = first if frame.time is None else round((frame.time - self._zero) * RATE)
+                frame.pts = None
+            for out in resampler.resample(frame):
+                sound = out.to_ndarray()[0]
+                begin, position = position, position + len(sound)
+                waiting = np.concatenate((waiting, sound[max(0, first - begin) : max(0, last - begin)]))
+            while len(waiting) >= size:
+                yield waiting[:size]
+                waiting = waiting[size:]
+            if position is not None and position >= last:
+                break
+        if len(waiting):
+            yield waiting
+
     def _frames(self):
         """Damaged places are left out. Ends with None, which empties the resampler."""
         import av

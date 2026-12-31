@@ -14,6 +14,9 @@ from .model import Cue
 from .store import CueStore
 
 
+NO_VIDEO = 1e6  # s, 11 days. Live streams that count from 1970 or from their beginning are far beyond it; their transcript begins at 0
+
+
 @dataclass(frozen=True)
 class Source:
     """Where a session keeps its cues. `zero` gives the performance counter time of source time 0, or None while that is unknown. It is left out
@@ -52,7 +55,7 @@ class Recording:
                 # A cue that has grown since is shown as heard, or its new words would be lost
                 shown = replace(c, text=text, original=original) if heard and (heard.text, heard.original) == (c.text, c.original) else c
                 if shown.text:
-                    out.append(((n, c.id), c, replace(shown, start=c.start + later, end=c.end + later) if later else shown))
+                    out.append(((n, c.id), c, replace(shown, start=max(0.0, c.start + later), end=max(0.0, c.end + later)) if later else shown))
         return out
 
     def cues(self) -> list[Cue]:
@@ -131,7 +134,8 @@ class Transcript:
                 self.recordings.append(into)
                 if s.zero:
                     self._going = into
-            into._stores.append((s.cues, zero - into.zero if s.zero else 0.0, cleared))
+            first = next((c.start for c in s.cues.all() if c.id not in cleared), 0.0)
+            into._stores.append((s.cues, zero - into.zero if s.zero else -first if first > NO_VIDEO else 0.0, cleared))
             self._known.add(s.cues)
 
     def clear(self) -> None:

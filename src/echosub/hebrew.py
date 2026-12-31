@@ -37,8 +37,8 @@ TEXTS = {
     "Larger letters": "אותיות גדולות יותר",
     "Subtitles appear about 2 to 3 seconds after the speech. The sound and the video are not delayed.":
         "הכתוביות מופיעות כ-2 עד 3 שניות אחרי הדיבור. הקול והווידאו אינם מושהים.",
-    "Subtitles are made from sound the browser has already loaded, so they are on time. Needs the EchoSub extension in Brave or Chrome; the setup guide, under Settings, helps you to add it.":
-        "הכתוביות נוצרות מקול שהדפדפן כבר טען, ולכן הן מופיעות בזמן. נדרש התוסף של EchoSub ב-Brave או ב-Chrome; מדריך ההתקנה, תחת הגדרות, עוזר להוסיף אותו.",
+    "Subtitles are made from sound the browser has already loaded, so they are on time. Needs the EchoSub extension in Brave or Chrome; the setup guide, under Settings, helps you to add it. For another site than YouTube, open its video, click the extension's icon and allow the site there. Not every site works.":
+        "הכתוביות נוצרות מקול שהדפדפן כבר טען, ולכן הן מופיעות בזמן. נדרש התוסף של EchoSub ב-Brave או ב-Chrome; מדריך ההתקנה, תחת הגדרות, עוזר להוסיף אותו. באתר אחר מ-YouTube, פתחו את הסרטון, לחצו על סמל התוסף ואשרו שם את האתר. לא כל אתר יעבוד.",
     "You hear the app late, with subtitles on time. Its video is NOT delayed and runs ahead, so this suits podcasts, radio and other sound. While it runs, EchoSub keeps the app turned down in the Windows Volume Mixer, and puts it back when you stop.":
         "את היישום שומעים באיחור, עם כתוביות בזמן. הווידאו שלו אינו מושהה ומקדים את הקול, ולכן זה מתאים לפודקאסטים, לרדיו ולקול אחר. בזמן הפעולה EchoSub מחלישה את היישום במערבל עוצמת הקול של Windows, ומחזירה את העוצמה כשעוצרים.",
     "A copy of the window covers it, with picture and sound late and subtitles on time. Clicks and keys still work, but you see and hear what they do only after the delay. The app is turned down in the Windows Volume Mixer until you stop. Protected video, such as Netflix, stays black.":
@@ -47,6 +47,12 @@ TEXTS = {
         "כשהמעבד יוצר את הכתוביות, הן מופיעות כ-{} שניות אחרי הדיבור, ובמחשב איטי מאוחר יותר. הקול והווידאו אינם מושהים. בחירת השפה מהירה יותר מזיהוי אוטומטי.",
     " The processor needs 5 to 10 seconds to get ahead after a start or a far skip, longer on a slow PC, and may not keep up at double speed.":
         " המעבד צריך 5 עד 10 שניות כדי להקדים את הסרטון אחרי התחלה או דילוג רחוק, ויותר במחשב איטי, וייתכן שלא יעמוד בקצב במהירות כפולה.",
+    "Recognition cannot keep up, so some speech has no subtitles. Closing other programs or choosing a smaller speech model may help":
+        "הזיהוי לא עומד בקצב, ולכן לחלק מהדיבור אין כתוביות. סגירת תוכנות אחרות או בחירה במודל דיבור קטן יותר עשויות לעזור",
+    "Recognition cannot keep up at this playback speed, so some speech has no subtitles. A lower speed helps":
+        "הזיהוי לא עומד במהירות הניגון הזאת, ולכן לחלק מהדיבור אין כתוביות. מהירות נמוכה יותר עוזרת",
+    "Recognition takes too long for a delay of {delay:g} s, so some subtitles come late or not at all. A longer delay helps":
+        "הזיהוי איטי מדי להשהיה של {delay:g} שניות, ולכן חלק מהכתוביות מאחרות או לא מופיעות. השהיה ארוכה יותר עוזרת",
     " The processor is kept busy; a slow PC may not keep up.": " המעבד עסוק כל הזמן; מחשב איטי עלול לא לעמוד בקצב.",
     "10 to 15": "10 עד 15",
     "5 to 8": "5 עד 8",
@@ -89,8 +95,8 @@ TEXTS = {
     "Setup guide": "מדריך התקנה",
     "Report a problem": "דיווח על בעיה",
     "Show code": "הצגת הקוד",
-    "On the browser's extensions page, press the round arrow on EchoSub's card. Then reload the YouTube page.":
-        "בדף התוספים של הדפדפן, לחצו על החץ המעוגל בכרטיס של EchoSub. אחר כך טענו מחדש את דף YouTube.",
+    "On the browser's extensions page, press the round arrow on EchoSub's card. Then reload the page with the video.":
+        "בדף התוספים של הדפדפן, לחצו על החץ המעוגל בכרטיס של EchoSub. אחר כך טענו מחדש את הדף עם הסרטון.",
     "Behind the speech": "איחור אחרי הדיבור",
     "How long after the words their subtitles come.": "כמה זמן אחרי המילים מופיעות הכתוביות שלהן.",
     "Ready ahead": "מוכן מראש",
@@ -162,7 +168,7 @@ TEXTS = {
     "&Code for the extension": "קוד לתוסף",
     "Smaller or larger letters": "אותיות קטנות או גדולות יותר",
     "Letter size {font_size}": "גודל אותיות {font_size}",
-    "Waiting for a YouTube page": "בהמתנה לדף של YouTube",
+    "Waiting for a page with a video": "בהמתנה לדף עם סרטון",
     "Connected": "מחובר",
     "Its code is wrong": "הקוד שלו שגוי",
     "Subtitles are still stopping": "הכתוביות עדיין בתהליך עצירה",
@@ -242,8 +248,8 @@ TEXTS = {
     "Everything it needs is already on this PC.": "כל מה שנדרש כבר נמצא במחשב הזה.",
     " If EchoSub hears Hebrew, it may ask for its Hebrew model then.": " אם EchoSub תשמע עברית, ייתכן שאז היא תבקש להוריד את המודל לעברית.",
     "Add the browser extension": "הוספת התוסף לדפדפן",
-    "It gives EchoSub the sound YouTube has already loaded. It works on youtube.com only and sends to nobody but EchoSub on this PC.":
-        "הוא מעביר ל-EchoSub את הקול ש-YouTube כבר טען. הוא פועל רק ב-youtube.com ושולח רק ל-EchoSub שבמחשב הזה.",
+    "It gives EchoSub the sound YouTube has already loaded. It works on youtube.com, and on other sites only if you allow it there. It sends to nobody but EchoSub on this PC.":
+        "הוא מעביר ל-EchoSub את הקול ש-YouTube כבר טען. הוא פועל ב-youtube.com, ובאתרים אחרים רק אם תאשרו אותו שם. הוא שולח רק ל-EchoSub שבמחשב הזה.",
     "Step {number} of {count}": "שלב {number} מתוך {count}",
     "Subtitles appear at the bottom of the screen. Under Settings you can move them, change their design, and open this guide again.":
         "הכתוביות מופיעות בתחתית המסך. תחת הגדרות אפשר להזיז אותן, לשנות את העיצוב שלהן ולפתוח שוב את המדריך הזה.",
@@ -416,11 +422,15 @@ TEXTS = {
     "Loading the speech models…": "מודלי הדיבור נטענים…",
     "The extension needs the code from Settings. Click its icon in the browser and type it there":
         "התוסף צריך את הקוד שבהגדרות. לחצו על הסמל שלו בדפדפן והקלידו אותו שם",
-    "Waiting for YouTube. Reload its page if a video is already open": "בהמתנה ל-YouTube. אם כבר פתוח סרטון, טענו מחדש את הדף שלו",
+    "EchoSub: one moment, the subtitles need a head start": "EchoSub: רגע אחד, הכתוביות צריכות יתרון קטן",
+    "Waiting for YouTube or a site you allowed. Reload the page if a video is already open":
+        "בהמתנה ל-YouTube או לאתר שאישרתם. אם כבר פתוח סרטון, טענו מחדש את הדף",
+    "This video is protected, so EchoSub cannot read its sound ahead. The Live mode may work":
+        "הסרטון הזה מוגן, ולכן EchoSub לא יכולה לקרוא את הקול שלו מראש. ייתכן שהמצב החי יעבוד",
     "Waiting for the video's sound…": "בהמתנה לקול של הסרטון…",
     ", {seconds:.0f} s ready": ", {seconds:.0f} שנ׳ מוכנות",
-    "Subtitles for YouTube stopped because of an internal error. Details are in the log.":
-        "הכתוביות ל-YouTube נעצרו בגלל שגיאה פנימית. הפרטים נמצאים ביומן.",
+    "Subtitles for the browser stopped because of an internal error. Details are in the log.":
+        "הכתוביות לדפדפן נעצרו בגלל שגיאה פנימית. הפרטים נמצאים ביומן.",
     "Waiting for {name}…": "בהמתנה ל-{name}…",
     "Holding back {delay:g} seconds of sound…": "נצברות {delay:g} שניות של קול…",
     "{name}, {delay:g} s late": "{name}, באיחור של {delay:g} שנ׳",
@@ -605,6 +615,70 @@ TEXTS = {
     "Welsh": "ולשית",
     "Yiddish": "יידיש",
     "Yoruba": "יורובה",
+    "Subtitles from a file": "כתוביות מקובץ",
+    "Shows the subtitles of a file at the right moment, in place of those EchoSub makes.": "מציג כתוביות מקובץ ברגע הנכון, במקום אלה ש-EchoSub יוצרת.",
+    "Choose…": "בחירה…",
+    "Subtitles (*.srt *.vtt *.ass *.ssa *.sub);;All files (*)": "כתוביות (*.srt *.vtt *.ass *.ssa *.sub);;כל הקבצים (*)",
+    "Subtitles provided by <a href=\"https://opensubtitles.com\">OpenSubtitles.com</a>": "הכתוביות באדיבות <a href=\"https://opensubtitles.com\">OpenSubtitles.com</a>",
+    "Search OpenSubtitles": "חיפוש ב-OpenSubtitles",
+    "Name of the film, or of the series with S01E02": "שם הסרט, או שם הסדרה עם S01E02",
+    "What to search for": "מה לחפש",
+    "Search": "חיפוש",
+    "Any language": "כל שפה",
+    "Found subtitles": "כתוביות שנמצאו",
+    "Use these subtitles": "שימוש בכתוביות האלה",
+    "Only what you type here is sent to OpenSubtitles.com, and only when you press Search.": "רק מה שתקלידו כאן נשלח ל-OpenSubtitles.com, ורק בלחיצה על חיפוש.",
+    "User name": "שם משתמש",
+    "Password": "סיסמה",
+    "Sign in": "כניסה",
+    "This did not work because of an internal error. Details are in the log.": "הפעולה לא הצליחה בגלל תקלה פנימית. הפרטים ביומן.",
+    "Searching…": "מתבצע חיפוש…",
+    "Fetching the subtitles…": "הכתוביות בדרך…",
+    "There are no subtitles in this file that EchoSub can read.": "אין בקובץ הזה כתוביות ש-EchoSub יכולה לקרוא.",
+    "Signing in…": "מתבצעת כניסה…",
+    "EchoSub does not keep your password. You stay signed in until you close EchoSub, for a day at most.": "EchoSub אינה שומרת את הסיסמה. החיבור נשמר עד לסגירת EchoSub, ולכל היותר ליממה.",
+    "translated by a machine": "תרגום מכונה",
+    "also describes sounds": "כולל תיאור צלילים",
+    "fetched {count} times": "הורדות: {count}",
+    "Choose the one whose name is most like your video. EchoSub corrects its times.": "בחרו את הכתוביות ששמן הכי דומה לשם הסרטון. EchoSub מתקנת את הזמנים.",
+    "Nothing was found. Try fewer words, or any language.": "לא נמצא דבר. נסו פחות מילים, או כל שפה.",
+    "Open a file…": "פתיחת קובץ…",
+    "Search OpenSubtitles…": "חיפוש ב-OpenSubtitles…",
+    "Download the translator…": "הורדת המתרגם…",
+    "Lines of the file": "השורות שבקובץ",
+    "I hear this line now": "השורה הזאת נשמעת עכשיו",
+    "Fit to a video file…": "התאמה לקובץ וידאו…",
+    "Listens to a few short places of a video on this computer, and saves the subtitles beside it with the right times, for any player.": "מקשיב לכמה קטעים קצרים בסרטון שבמחשב, ושומר לידו את הכתוביות עם הזמנים הנכונים, לכל נגן.",
+    "Find the right place by &listening": "מציאת המקום הנכון ב&הקשבה",
+    "Compares the words that are spoken with the file. Off: the file counts from the beginning of the video, or from the line you choose below.": "משווה את המילים שנאמרות לקובץ. כבוי: הקובץ נספר מתחילת הסרטון, או מהשורה שתבחרו למטה.",
+    "Show them &later by": "הצגה &מאוחרת יותר ב-",
+    "Negative: earlier": "מספר שלילי: מוקדם יותר",
+    "No file is chosen. EchoSub shows what it hears.": "לא נבחר קובץ. EchoSub מציגה את מה שהיא שומעת.",
+    "The file could not be opened: {problem}": "לא ניתן לפתוח את הקובץ: {problem}",
+    "Open subtitles": "פתיחת כתוביות",
+    "OpenSubtitles opens in your browser. Fetch a file there, then open it here.": "OpenSubtitles נפתח בדפדפן. הורידו שם קובץ, ואז פתחו אותו כאן.",
+    "Press Start and play the video first.": "קודם לחצו על התחלה והפעילו את הסרטון.",
+    "The file now runs from this line.": "הקובץ מתקדם עכשיו מהשורה הזאת.",
+    "The place was found. The subtitles come from the file.": "המקום נמצא. הכתוביות מגיעות מהקובץ.",
+    "The subtitles come from the file.": "הכתוביות מגיעות מהקובץ.",
+    "People speak {language}, but the file is in {other}. To compare them, EchoSub needs a translator.": "הדיבור הוא ב{language}, והקובץ ב{other}. כדי להשוות ביניהם, EchoSub צריכה מתרגם.",
+    "Press Start and play the video.": "לחצו על התחלה והפעילו את הסרטון.",
+    "Listening for words of the file. Until the place is found, EchoSub shows what it hears.": "מתבצעת הקשבה למילים מהקובץ. עד שהמקום יימצא, EchoSub מציגה את מה שהיא שומעת.",
+    "Choose the line you hear, and press the button below at that moment.": "בחרו את השורה שנשמעת, ולחצו באותו רגע על הכפתור שלמטה.",
+    "Stop the subtitles that run now first. Both need the speech model.": "קודם עצרו את הכתוביות שפועלות עכשיו. שתי הפעולות צריכות את מודל הדיבור.",
+    "Stopped.": "נעצר.",
+    "Remove": "הסרה",
+    "Choose the video": "בחירת הסרטון",
+    "Listening to {name}: {share}": "הקשבה ל-{name}: {share}",
+    "Saved beside the video as {name}": "נשמר ליד הסרטון בשם {name}",
+    "These subtitles do not seem to belong to {name}. Nothing was changed.": "נראה שהכתוביות אינן שייכות ל-{name}. דבר לא השתנה.",
+    "OpenSubtitles gave an answer that EchoSub does not understand.": "התקבלה מ-OpenSubtitles תשובה ש-EchoSub אינה מבינה.",
+    "OpenSubtitles could not be reached. Check the internet connection and try again.": "אין גישה ל-OpenSubtitles. בדקו את החיבור לאינטרנט ונסו שוב.",
+    "OpenSubtitles does not know this user name and password.": "שם המשתמש והסיסמה אינם מוכרים ל-OpenSubtitles.",
+    "Your account has no more subtitle files left for today. More are free after midnight, UTC.": "מכסת הקבצים של החשבון להיום נוצלה. היא מתחדשת בחצות לפי UTC.",
+    "The files without an account are used up for today. Sign in to OpenSubtitles to fetch more.": "מכסת הקבצים ללא חשבון נוצלה להיום. היכנסו לחשבון OpenSubtitles כדי להוריד עוד.",
+    "OpenSubtitles is asked too often at the moment. Please try again in a minute.": "נשלחו ל-OpenSubtitles יותר מדי בקשות. נסו שוב בעוד דקה.",
+    "OpenSubtitles cannot answer at the moment. Please try again later.": "OpenSubtitles אינו יכול לענות כרגע. נסו שוב מאוחר יותר.",
 }
 
 # What Qt itself writes, on the buttons of questions and in the menus of text boxes

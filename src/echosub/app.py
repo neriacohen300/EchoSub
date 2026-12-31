@@ -23,16 +23,18 @@ from .gui.download import DownloadDialog
 from .gui.style import speak, use_dark
 from .modes.browser import BrowserSession
 from .modes.file import FileSession
+from .modes.fit import Fit
 from .modes.live import LiveSession
 from .modes.watch import WatchSession
 from .overlay.window import SubtitleWindow
 from .places import data_path
+from .subtitles.given import Given
 from .texts import tr
 from .transcribe import whisper_engine
 from .transcribe.download import LIBRARY, arrived, missing
 from .transcribe.speakers import SpeakerChanges
 from .transcribe.whisper_engine import WhisperEngine
-from .translate.engine import Translation, Translator
+from .translate.engine import Translation, Translator, model_for
 
 if sys.platform == "win32":
     from .audio import app_volume
@@ -166,24 +168,41 @@ def main() -> int:
     engine.use(catalog.device(mine), catalog.speech_models(mine, FOLDER))  # others may ask before a session of our own
     translator.use(catalog.device(mine), catalog.translation_quality(mine))
 
+    comparing = [translator]  # what translates speech to compare it with a subtitle file; another computer may do it
+    given = Given(lambda text, heard, language: comparing[0].translate(text, heard, language))
+
     def prepared(s: config.Settings):
         """The engine, language, translation and speaker model of a new session, after the engine was told what is wanted."""
         language, tv = None if s.language == "auto" else s.language, speakers if s.tv_captions else None
         device = catalog.device(s)  # the session before has ended
         if device == "far":
             far, far_translator = computers.models(s.names)
+            comparing[0] = far_translator
             return far, language, Translation(far_translator, s.translate_to, s.show_original) if s.translate_to else None, tv
         engine.use(device, catalog.speech_models(s, FOLDER), language)
-        engine.names = s.names
+        engine.names, comparing[0] = s.names, translator
         translator.use(device, catalog.translation_quality(s))
         translate = Translation(translator, s.translate_to, s.show_original) if s.translate_to else None
-        if not translate and not computers.clients:
+        if not translate and not computers.clients and not given.script:
             translator.free()
         return engine, language, translate, tv
 
     def new_file(s: config.Settings, file: Path):
         work, language, translate, tv = prepared(s)
         return FileSession(work, language, file, translate=translate, tv=tv)
+
+    def fitting(script, video: Path):
+        if not ready(None):
+            return None
+        work, language, _, _ = prepared(settings)
+        return Fit(work, language, script, video, lambda text, heard: given.translated(text, heard))
+
+    def compares(heard: str) -> bool:
+        """Asks for the model that translates what is spoken to the language of the subtitle file."""
+        name = model_for(heard, given.script.language, catalog.translation_quality(settings)) if given.script and given.script.language else None
+        if name is None or settings.device == "far":
+            return False
+        return not missing(FOLDER, [name]) or bool(DownloadDialog(missing(FOLDER, [name]), FOLDER, what=catalog.describe([name]), parent=QApplication.activeModalWidget() or control).exec())
 
     def rest() -> None:
         """Nothing ran for a while. Other programs can use the memory better."""
@@ -198,13 +217,13 @@ def main() -> int:
             return WatchSession(computers.watched())
         work, language, translate, tv = prepared(s)
         if s.mode == "live":
-            return LiveSession(work, language, LoopbackSource(s.output or None), translate=translate, tv=tv)
+            return LiveSession(work, language, LoopbackSource(s.output or None), translate=translate, tv=tv, given=given)
         if s.mode == "browser":
-            return BrowserSession(work, language, s.pairing_code, translate=translate, wait=s.wait_for_subtitles, tv=tv)
+            return BrowserSession(work, language, s.pairing_code, translate=translate, wait=s.wait_for_subtitles, tv=tv, given=given)
         if s.mode == "mirror":
-            return MirrorSession(work, language, app_name(window.exe), window, s.delay, marker, picture_later=s.picture_later, translate=translate, tv=tv)
+            return MirrorSession(work, language, app_name(window.exe), window, s.delay, marker, picture_later=s.picture_later, translate=translate, tv=tv, given=given)
         exe = s.app
-        return DelayedSession(work, language, app_name(exe), lambda e: e.exe == exe, s.delay, marker, translate=translate, tv=tv)
+        return DelayedSession(work, language, app_name(exe), lambda e: e.exe == exe, s.delay, marker, translate=translate, tv=tv, given=given)
 
     def lacking(heard: str | None = None) -> list[str]:
         """Models that the chosen settings need and that are not here."""
@@ -238,7 +257,7 @@ def main() -> int:
                             lambda: tr("with less precision, because the graphics card is short of memory") if engine.reduced else "",
                             ready, lambda: engine.wanted, folder / "updates", needs, extension_folder(),
                             lambda status, screens: report.make(settings, FOLDER, folder / "logs", status, screens),
-                            lambda: watcher.devices, hotkeys.use if hotkeys else None, new_file, rest, computers)
+                            lambda: watcher.devices, hotkeys.use if hotkeys else None, new_file, rest, computers, given, fitting, compares)
     control.show_minimized() if "--minimized" in sys.argv else control.show()
     watch = QTimer(control, interval=60_000)  # after a session the window sees to it; this is for work for other computers only
     watch.timeout.connect(lambda: rest() if computers.serving and computers.last_work and not control.busy else None)

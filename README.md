@@ -59,7 +59,7 @@ missing. The delayed window also needs `cargo build --release` in `mirror`. `pyt
 | Any other, also with AMD or Intel graphics | Medium models on the processor | about 5 to 8 seconds on an i5-14400F |
 | Slow processor | Choose **Whisper base** under **Settings**, **Model for other languages** | not measured |
 
-Hebrew speech always uses a large ivrit.ai model, so on a processor it trails by 10 to 15 seconds.
+Hebrew speech always uses a large ivrit.ai model, so on a processor it trails by 10 to 20 seconds. With **delayed sound** and 20 seconds of delay nearly all of them are on time (i5-14400F).
 
 ### Which speech model
 
@@ -87,7 +87,7 @@ Remove names that no longer fit; in two tests with names nobody said, none of th
 | Mode | For | Subtitles |
 |---|---|---|
 | **Live** | Everything, also games and calls | Trail the speech |
-| **YouTube** | YouTube in Brave or Chrome | On time, nothing is delayed |
+| **YouTube** | YouTube, and other sites you allow, in Brave or Chrome | On time, nothing is delayed |
 | **Delay an app's sound** | Podcasts, radio | On time; you hear the app some seconds late |
 | **Delay a window** | Other video | On time; you see and hear the window some seconds late |
 
@@ -104,12 +104,17 @@ Windows cannot delay another program's video, so EchoSub says plainly when subti
    This is needed only once.
 5. Reload YouTube pages that were already open.
 
-After updating EchoSub, reload the extension once: on the extensions page, press the round arrow on EchoSub's card, then reload the YouTube page.
+After updating EchoSub, reload the extension once: on the extensions page, press the round arrow on EchoSub's card, then reload the page with the video.
 
 A video waits a moment at its start, or after you skip far, until its first subtitles are ready: under a second with an NVIDIA card in most of our tests, 5 to 10
-seconds without one, never more than about 12. Press play to go on at once, or turn off **Wait for the first subtitles**. Advertisements and live streams do not wait.
+seconds without one, never more than about 12. Press play to go on at once, or turn off **Wait for the first subtitles**. Advertisements do not wait.
 
-The extension works only on youtube.com. It copies the sound the page has loaded to EchoSub on this PC, and to nowhere else. The only thing it does to a video is
+**Live streams** wait once, for up to 12 seconds, to get enough sound for subtitles on time. You are that much further behind the live moment. (New, and not yet tried with a real live stream.)
+
+**Other sites:** open the video, click the EchoSub icon in the browser and choose **Use EchoSub here too**. The browser asks as well; then the page loads again. TED, sites with the hls.js or
+dash.js player, and many news sites hand over their sound like YouTube. Protected films (EchoSub says so) and some players, such as Twitch, do not work; use **Live** or **Delay a window** for them.
+
+The extension works on youtube.com and on the sites you allowed, and nowhere else. It copies the sound the page has loaded to EchoSub on this PC, and to nowhere else. The only thing it does to a video is
 to let it wait as described above.
 
 ### Delay a window
@@ -148,6 +153,17 @@ EchoSub hears that the speaker changes, not who it is. In a recorded meeting of 
 eight to nine of ten dashes were right. Quick words such as "okay" are missed most. A calm conversation of two works better. It needs a small model (6 MB), which
 runs on the processor.
 
+## Subtitles from a file
+
+If you have subtitles for a film, EchoSub can show those instead of its own. On **Home**, press **Choose…** beside **Subtitles from a file**, or drop the file on the window (SRT, WebVTT, ASS, SSA or MicroDVD).
+
+- **EchoSub finds the right place by listening.** It compares what is said with the file, usually for 5 to 30 seconds. Until then, and in videos the file does not belong to, you see EchoSub's own subtitles. After a
+  skip in **Live** it needs about 5 to 10 seconds to find the new place. In an advertisement, it goes back to its own subtitles after a few seconds.
+- **The file may be in another language**, for example Hebrew subtitles for an English film. EchoSub then needs a translator to compare them, and offers the download.
+- **By hand:** choose the line you hear and press **I hear this line now**, or set how much later the subtitles should come.
+- **Fit to a video file…** listens to six short places of a video on your PC and saves the subtitles beside it with the right times, for any player. If a film was cut differently, lines near the cut can be wrong.
+- **Search OpenSubtitles…** opens their website. Subtitles there are made by other people, who may have rights to them.
+
 ## Two computers
 
 A PC with a good graphics card can do the work for a weak laptop, on Windows or Linux:
@@ -185,7 +201,7 @@ You can also drop the files on the window. **Save every transcript**, under
 ## Privacy
 
 Sound is kept in memory only and never leaves your PC, unless you let another of your own computers do the work (see **Two computers**). What was said is written to a file only if you save the transcript or turn on **Save every transcript**, and never to a log. The internet is used only for the downloads you
-agree to, and to ask github.com for a new version when you press **Check for updates**.
+agree to, and to ask github.com for a new version when you press **Check for updates**. OpenSubtitles.com is opened in your browser only when you press its button.
 
 **Report a problem** shows technical details: your hardware, changed settings and the latest messages of the log. It leaves out what was said, the names you typed, your code
 and your user name. You can change the text before you copy or save it. EchoSub sends nothing by itself.
